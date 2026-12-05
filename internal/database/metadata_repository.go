@@ -68,7 +68,7 @@ func (db *DB) UpsertMetadata(metadata *URLMetadata) error {
 		metadata.ImageURL,
 		metadata.FaviconURL,
 		metadata.Metadata,
-		metadata.LastFetchAt,
+		databaseNullTime(metadata.LastFetchAt),
 		metadata.FetchStatusCode,
 		metadata.FetchError,
 	)
@@ -93,13 +93,13 @@ func (db *DB) GetURLsNeedingFetch(limit int, retryAfter time.Duration) ([]string
 			um.url IS NULL  -- No metadata exists
 			OR (
 				(um.fetch_status_code IS NULL OR um.fetch_status_code NOT BETWEEN 200 AND 299)  -- Failed fetch or no status
-				AND um.last_fetch_at < ?  -- And enough time has passed
+				AND julianday(um.last_fetch_at) < julianday(?)  -- And enough time has passed
 			)
 		)
 		ORDER BY ` + aliasedEffectiveDateExpression + ` DESC
 	`
 
-	args := []interface{}{retryTime}
+	args := []interface{}{formatDatabaseTime(retryTime)}
 	if limit > 0 {
 		query += sqlLimitClause
 		args = append(args, limit)

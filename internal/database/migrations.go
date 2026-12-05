@@ -1,6 +1,7 @@
 package database
 
 import (
+	"database/sql"
 	"fmt"
 
 	"github.com/sirupsen/logrus"
@@ -22,7 +23,8 @@ const (
 	migrationVersion12  = 12 // Add per-item, per-model vector embeddings
 	migrationVersion13  = 13 // Add topic clustering tables
 	migrationVersion14  = 14 // Add topic threads and per-topic lineage
-	maxMigrationVersion = migrationVersion14
+	migrationVersion15  = 15 // Normalize feed and metadata timestamps
+	maxMigrationVersion = migrationVersion15
 )
 
 // migrationDescriptions names what each migration does, for the announcement a
@@ -46,6 +48,7 @@ func migrationDescriptions() map[int]string {
 		migrationVersion12: "add the item_embeddings table",
 		migrationVersion13: "add topic clustering tables",
 		migrationVersion14: "add topic thread lineage tables and assign threads to existing topics",
+		migrationVersion15: "normalize feed and link metadata timestamps",
 	}
 }
 
@@ -183,6 +186,11 @@ func getMigrations() map[int]string {
 			PRIMARY KEY (topic_id, item_id)
 		);`,
 		migrationVersion14: migration14DDL,
+		// Migration 15 is purely procedural: it rewrites timestamps with
+		// parseDatabaseTime, which SQL cannot express. The entry exists because
+		// RunMigrations treats a version missing from this map as an error, and
+		// the empty string is what its applySpecificMigration case consumes.
+		migrationVersion15: "",
 	}
 }
 
@@ -310,6 +318,8 @@ func (db *DB) applySpecificMigration(version int) error {
 		return db.applyMigration11()
 	case migrationVersion14:
 		return db.applyMigration14()
+	case migrationVersion15:
+		return db.applyMigration15()
 	default:
 		// For any new migrations, just apply them directly
 		migrations := getMigrations()
@@ -688,3 +698,164 @@ const migration14DDL = `CREATE TABLE IF NOT EXISTS topic_threads (
 		);
 		CREATE INDEX IF NOT EXISTS idx_topic_lineage_thread ON topic_lineage(thread_id);
 		CREATE INDEX IF NOT EXISTS idx_topic_lineage_hash   ON topic_lineage(set_hash);`
+
+// applyMigration15 rewrites feed and link-metadata timestamps to RFC3339Nano.
+//
+// This is migration 9 applied to the columns it left behind. Those repositories
+// bound raw time.Time values, so database/sql wrote them with time.String()
+// ("2006-01-02 15:04:05.999999999 -0700 MST"), which julianday() returns NULL
+// for. Every date comparison and ORDER BY on those columns has therefore been
+// comparing strings -- see issue #85.
+//
+// Two layouts show up in practice beyond Go's default:
+//   - url_metadata rows written from a bare time.Now() carry a monotonic clock
+//     suffix ("... +0000 UTC m=+11.418920879"). parseDatabaseTime already
+//     strips it, and the wall-clock instant is what remains.
+//   - Rows written before the column existed hold the zero time spelled out as
+//     0001-01-01. Those become NULL, matching what databaseTime now writes.
+//
+// Rows that fail to parse are left untouched and counted, following migration
+// 9: a value this package cannot read is more likely a layout nobody documented
+// than a value safe to discard.
+func (db *DB) applyMigration15() error {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return fmt.Errorf("failed to begin migration %d: %w", migrationVersion15, err)
+	}
+	defer rollbackUnlessDone(tx, "migration 15")
+
+	targets := []migrationTimeColumn{
+		{table: tableFeeds, column: "last_updated"},
+		{table: tableFeeds, column: "last_fetch_time"},
+		{table: tableFeeds, column: "last_successful_fetch"},
+		{table: tableFeeds, column: "latest_item_date"},
+		{table: tableURLMetadata, column: "last_fetch_at"},
+	}
+
+	for _, target := range targets {
+		exists, err := columnExists(tx, target)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			// A database old enough to predate this column reaches migration 15
+			// only after the migration that adds it, but a test fixture built
+			// from a partial legacy schema may never have it at all. Skipping
+			// keeps the migration additive rather than fatal.
+			logrus.Debugf("Migration %d: %s.%s does not exist, skipping",
+				migrationVersion15, target.table, target.column)
+			continue
+		}
+		unparseable, err := normalizeColumnTimestamps(tx, target)
+		if err != nil {
+			return err
+		}
+		if unparseable > 0 {
+			logrus.Warnf("Migration %d: left %d unparseable %s.%s value(s) unchanged",
+				migrationVersion15, unparseable, target.table, target.column)
+		}
+	}
+
+	if _, err := tx.Exec("INSERT INTO schema_migrations (version) VALUES (?)", migrationVersion15); err != nil {
+		return fmt.Errorf("failed to record migration %d: %w", migrationVersion15, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit migration %d: %w", migrationVersion15, err)
+	}
+	return nil
+}
+
+// migrationTimeColumn names one DATETIME column to rewrite.
+type migrationTimeColumn struct {
+	table  string
+	column string
+}
+
+// Table names this migration touches.
+const (
+	tableFeeds       = "feeds"
+	tableURLMetadata = "url_metadata"
+)
+
+// columnExists reports whether a target column is present in its table.
+func columnExists(tx *sql.Tx, target migrationTimeColumn) (bool, error) {
+	var count int
+	if err := tx.QueryRow(
+		`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`,
+		target.table, target.column,
+	).Scan(&count); err != nil {
+		return false, fmt.Errorf("failed to inspect %s.%s: %w", target.table, target.column, err)
+	}
+	return count > 0, nil
+}
+
+// normalizeColumnTimestamps rewrites one column in place and reports how many
+// values it could not parse. Table and column names are package constants
+// rather than user input, and SQL cannot parameterize an identifier.
+func normalizeColumnTimestamps(tx *sql.Tx, target migrationTimeColumn) (int, error) {
+	selectQuery := fmt.Sprintf("SELECT rowid, %s FROM %s WHERE %s IS NOT NULL",
+		target.column, target.table, target.column)
+
+	records, err := readMigrationRows(tx, selectQuery, target)
+	if err != nil {
+		return 0, err
+	}
+
+	//nolint:gosec // Identifiers are package constants, not caller input.
+	updateQuery := fmt.Sprintf("UPDATE %s SET %s = ? WHERE rowid = ?", target.table, target.column)
+	unparseable := 0
+	for _, record := range records {
+		normalized, ok := normalizedFeedMigrationTime(record.value)
+		if !ok {
+			unparseable++
+			continue
+		}
+		if _, err := tx.Exec(updateQuery, normalized, record.rowID); err != nil {
+			return 0, fmt.Errorf("failed to normalize %s.%s: %w", target.table, target.column, err)
+		}
+	}
+	return unparseable, nil
+}
+
+// migrationRow is one rowid and its raw column value, buffered so the update
+// loop below can run after the read cursor is closed.
+type migrationRow struct {
+	rowID int64
+	value interface{}
+}
+
+// readMigrationRows buffers every non-NULL value in a column.
+func readMigrationRows(tx *sql.Tx, query string, target migrationTimeColumn) ([]migrationRow, error) {
+	rows, err := tx.Query(query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read %s.%s: %w", target.table, target.column, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var records []migrationRow
+	for rows.Next() {
+		var record migrationRow
+		if err := rows.Scan(&record.rowID, &record.value); err != nil {
+			return nil, fmt.Errorf("failed to scan %s.%s: %w", target.table, target.column, err)
+		}
+		records = append(records, record)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate %s.%s: %w", target.table, target.column, err)
+	}
+	return records, nil
+}
+
+// normalizedFeedMigrationTime converts one stored timestamp to its RFC3339Nano
+// form, mapping a zero time to NULL. The second return value is false when the
+// value matches no layout parseDatabaseTime understands.
+func normalizedFeedMigrationTime(value interface{}) (interface{}, bool) {
+	timestamp, err := parseDatabaseTime(value)
+	if err != nil {
+		return nil, false
+	}
+	if timestamp.IsZero() {
+		return nil, true
+	}
+	return formatDatabaseTime(timestamp), true
+}
