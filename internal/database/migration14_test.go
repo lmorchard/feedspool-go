@@ -35,8 +35,8 @@ func TestMigration14TableExistsOnAFreshDatabase(t *testing.T) {
 }
 
 func TestMigration14IsRegistered(t *testing.T) {
-	if maxMigrationVersion != migrationVersion14 {
-		t.Errorf("maxMigrationVersion = %d, want %d", maxMigrationVersion, migrationVersion14)
+	if maxMigrationVersion < migrationVersion14 {
+		t.Errorf("maxMigrationVersion = %d, want at least %d", maxMigrationVersion, migrationVersion14)
 	}
 
 	sql, ok := getMigrations()[migrationVersion14]
@@ -208,8 +208,8 @@ func TestMigration14BackfillsExistingRuns(t *testing.T) {
 		t.Fatalf("RunMigrations: %v", err)
 	}
 
-	if v, _ := db.GetMigrationVersion(); v != migrationVersion14 {
-		t.Fatalf("migration version = %d, want %d", v, migrationVersion14)
+	if v, _ := db.GetMigrationVersion(); v != maxMigrationVersion {
+		t.Fatalf("migration version = %d, want %d", v, maxMigrationVersion)
 	}
 
 	// A: identical membership across all three runs -> one thread, latest label.

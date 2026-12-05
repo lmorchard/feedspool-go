@@ -70,6 +70,33 @@ func formatDatabaseTime(timestamp time.Time) string {
 	return timestamp.UTC().Format(time.RFC3339Nano)
 }
 
+// databaseTime renders a timestamp as the bind value a query should use.
+//
+// Every DATETIME column this package writes must go through here. Binding a
+// time.Time directly lets database/sql fall back to time.String(), which
+// produces "2006-01-02 15:04:05.999999999 -0700 MST" -- a format SQLite's
+// julianday() returns NULL for, so date comparisons and ORDER BY silently
+// degrade to string comparison. See issue #85.
+//
+// A zero time becomes NULL rather than the year 1: "never" is a meaningful
+// state ("this feed has no ETag", "this URL was never fetched"), and writing
+// 0001-01-01 stores it as if it were a date a caller might sort on.
+func databaseTime(timestamp time.Time) interface{} {
+	if timestamp.IsZero() {
+		return nil
+	}
+	return formatDatabaseTime(timestamp)
+}
+
+// databaseNullTime renders an optional timestamp as a bind value, mapping both
+// SQL NULL and the zero time to NULL.
+func databaseNullTime(timestamp sql.NullTime) interface{} {
+	if !timestamp.Valid {
+		return nil
+	}
+	return databaseTime(timestamp.Time)
+}
+
 // ParseTimeWindow parses CLI time arguments and returns start and end times.
 func ParseTimeWindow(maxAge, startStr, endStr string) (startTime, endTime time.Time, err error) {
 	// Parse explicit time range first

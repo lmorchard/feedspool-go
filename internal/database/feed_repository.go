@@ -42,10 +42,10 @@ func (db *DB) UpsertFeed(feed *Feed) error {
 	`
 
 	_, err := db.conn.Exec(query,
-		feed.URL, feed.Title, feed.Description, feed.LastUpdated, feed.ETag,
-		feed.LastModified, feed.LastFetchTime, feed.LastSuccessfulFetch,
+		feed.URL, feed.Title, feed.Description, databaseTime(feed.LastUpdated), feed.ETag,
+		feed.LastModified, databaseTime(feed.LastFetchTime), databaseTime(feed.LastSuccessfulFetch),
 		feed.ErrorCount, feed.UserAgent, feedType, scrapeSelector,
-		feed.LastError, feed.LatestItemDate, feed.FeedJSON)
+		feed.LastError, databaseNullTime(feed.LatestItemDate), feed.FeedJSON)
 	if err != nil {
 		return fmt.Errorf("failed to upsert feed: %w", err)
 	}
@@ -73,7 +73,7 @@ func (db *DB) SetFeedConfig(url, feedType, scrapeSelector, userAgent string) err
 				THEN excluded.last_fetch_time ELSE feeds.last_fetch_time END,
 			last_successful_fetch = CASE WHEN feeds.type != excluded.type OR feeds.scrape_selector != excluded.scrape_selector
 				THEN excluded.last_successful_fetch ELSE feeds.last_successful_fetch END
-	`, url, userAgent, feedType, scrapeSelector, time.Time{}, time.Time{}, time.Time{})
+	`, url, userAgent, feedType, scrapeSelector, nil, nil, nil) // nil: no fetch history yet
 	if err != nil {
 		return fmt.Errorf("failed to set configuration for feed %s: %w", url, err)
 	}
@@ -100,7 +100,7 @@ func (db *DB) SetFeedParserConfig(url, feedType, scrapeSelector string) error {
 				THEN excluded.last_fetch_time ELSE feeds.last_fetch_time END,
 			last_successful_fetch = CASE WHEN feeds.type != excluded.type OR feeds.scrape_selector != excluded.scrape_selector
 				THEN excluded.last_successful_fetch ELSE feeds.last_successful_fetch END
-	`, url, feedType, scrapeSelector, time.Time{}, time.Time{}, time.Time{})
+	`, url, feedType, scrapeSelector, nil, nil, nil) // nil: no fetch history yet
 	if err != nil {
 		return fmt.Errorf("failed to set parser configuration for feed %s: %w", url, err)
 	}
@@ -114,7 +114,7 @@ func (db *DB) SetFeedUserAgent(url, userAgent string) error {
 			url, user_agent, last_updated, last_fetch_time, last_successful_fetch
 		) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(url) DO UPDATE SET user_agent = excluded.user_agent
-	`, url, userAgent, time.Time{}, time.Time{}, time.Time{})
+	`, url, userAgent, nil, nil, nil) // nil: no fetch history yet
 	if err != nil {
 		return fmt.Errorf("failed to set User-Agent for feed %s: %w", url, err)
 	}
@@ -132,8 +132,8 @@ func (db *DB) GetFeed(url string) (*Feed, error) {
 
 	feed := &Feed{}
 	err := db.conn.QueryRow(query, url).Scan(
-		&feed.URL, &feed.Title, &feed.Description, &feed.LastUpdated, &feed.ETag,
-		&feed.LastModified, &feed.LastFetchTime, &feed.LastSuccessfulFetch,
+		&feed.URL, &feed.Title, &feed.Description, scanNullableTime(&feed.LastUpdated), &feed.ETag,
+		&feed.LastModified, scanNullableTime(&feed.LastFetchTime), scanNullableTime(&feed.LastSuccessfulFetch),
 		&feed.ErrorCount, &feed.UserAgent, &feed.Type, &feed.ScrapeSelector,
 		&feed.LastError, &feed.LatestItemDate, &feed.FeedJSON,
 	)
@@ -167,8 +167,8 @@ func (db *DB) GetAllFeeds() ([]*Feed, error) {
 	for rows.Next() {
 		feed := &Feed{}
 		err := rows.Scan(
-			&feed.URL, &feed.Title, &feed.Description, &feed.LastUpdated, &feed.ETag,
-			&feed.LastModified, &feed.LastFetchTime, &feed.LastSuccessfulFetch,
+			&feed.URL, &feed.Title, &feed.Description, scanNullableTime(&feed.LastUpdated), &feed.ETag,
+			&feed.LastModified, scanNullableTime(&feed.LastFetchTime), scanNullableTime(&feed.LastSuccessfulFetch),
 			&feed.ErrorCount, &feed.UserAgent, &feed.Type, &feed.ScrapeSelector,
 			&feed.LastError, &feed.LatestItemDate, &feed.FeedJSON,
 		)
@@ -285,11 +285,11 @@ func (db *DB) FindFeedsByURLSubstring(query string) ([]*Feed, error) {
 			&feed.URL,
 			&feed.Title,
 			&feed.Description,
-			&feed.LastUpdated,
+			scanNullableTime(&feed.LastUpdated),
 			&feed.ETag,
 			&feed.LastModified,
-			&feed.LastFetchTime,
-			&feed.LastSuccessfulFetch,
+			scanNullableTime(&feed.LastFetchTime),
+			scanNullableTime(&feed.LastSuccessfulFetch),
 			&feed.ErrorCount,
 			&feed.UserAgent,
 			&feed.LastError,
@@ -347,16 +347,18 @@ func (db *DB) GetFeedsWithItemsByTimeRange(start, end time.Time, feedURLs []stri
 	end = end.UTC()
 
 	// Build feeds query
-	// Use latest_item_date to determine if feed has recent items, falling back to last_updated
+	// Use latest_item_date to determine if feed has recent items, falling back to last_updated.
+	// Bound arguments go through julianday() as well: comparing parsed instants is
+	// the only comparison that holds, since these columns hold text.
 	feedsQuery := `
 		SELECT f.url, f.title, f.description, f.last_updated, f.etag, f.last_modified,
 			f.last_fetch_time, f.last_successful_fetch, f.error_count, f.user_agent,
 			f.type, f.scrape_selector, f.last_error, f.latest_item_date, f.feed_json
 		FROM feeds f
-		WHERE COALESCE(f.latest_item_date, f.last_updated) >= ?
-			AND COALESCE(f.latest_item_date, f.last_updated) <= ?
+		WHERE julianday(COALESCE(f.latest_item_date, f.last_updated)) >= julianday(?)
+			AND julianday(COALESCE(f.latest_item_date, f.last_updated)) <= julianday(?)
 	`
-	feedsArgs := []interface{}{start, end}
+	feedsArgs := []interface{}{formatDatabaseTime(start), formatDatabaseTime(end)}
 
 	// Add feed URL filtering if specified
 	if len(feedURLs) > 0 {
@@ -371,12 +373,15 @@ func (db *DB) GetFeedsWithItemsByTimeRange(start, end time.Time, feedURLs []stri
 		feedsQuery += " AND f.url IN (" + strings.Join(placeholders, ",") + ")"
 	}
 
-	// Order by latest item date (newest first), falling back to last_updated if null
-	// Cap future dates to now to prevent them from dominating sort order
+	// Order by latest item date (newest first), falling back to last_updated if null.
+	// julianday() rather than raw text: the stored values are RFC3339Nano, whose
+	// fractional digits vary in length, so a lexicographic sort puts
+	// "...:49.101904407Z" before "...:49Z". Sorting the parsed instant is the
+	// only ordering that is actually chronological.
 	feedsQuery += " ORDER BY COALESCE(" +
-		"CASE WHEN f.latest_item_date > datetime('now') " +
-		"THEN datetime('now') ELSE f.latest_item_date END, " +
-		"f.last_updated) DESC"
+		"CASE WHEN julianday(f.latest_item_date) > julianday('now') " +
+		"THEN julianday('now') ELSE julianday(f.latest_item_date) END, " +
+		"julianday(f.last_updated)) DESC"
 
 	// Query feeds
 	rows, err := db.conn.Query(feedsQuery, feedsArgs...)
@@ -391,8 +396,8 @@ func (db *DB) GetFeedsWithItemsByTimeRange(start, end time.Time, feedURLs []stri
 	for rows.Next() {
 		feed := Feed{}
 		err := rows.Scan(
-			&feed.URL, &feed.Title, &feed.Description, &feed.LastUpdated, &feed.ETag,
-			&feed.LastModified, &feed.LastFetchTime, &feed.LastSuccessfulFetch,
+			&feed.URL, &feed.Title, &feed.Description, scanNullableTime(&feed.LastUpdated), &feed.ETag,
+			&feed.LastModified, scanNullableTime(&feed.LastFetchTime), scanNullableTime(&feed.LastSuccessfulFetch),
 			&feed.ErrorCount, &feed.UserAgent, &feed.Type, &feed.ScrapeSelector,
 			&feed.LastError, &feed.LatestItemDate, &feed.FeedJSON,
 		)
@@ -501,11 +506,12 @@ func (db *DB) getFeedsFiltered(feedURLs []string) ([]Feed, error) {
 		query += " WHERE url IN (" + strings.Join(placeholders, ",") + ")"
 	}
 
-	// Cap future dates to now to prevent them from dominating sort order
+	// Cap future dates to now to prevent them from dominating sort order.
+	// julianday() throughout for the reasons given in GetFeedsWithItemsByTimeRange.
 	query += " ORDER BY COALESCE(" +
-		"CASE WHEN latest_item_date > datetime('now') " +
-		"THEN datetime('now') ELSE latest_item_date END, " +
-		"last_updated) DESC"
+		"CASE WHEN julianday(latest_item_date) > julianday('now') " +
+		"THEN julianday('now') ELSE julianday(latest_item_date) END, " +
+		"julianday(last_updated)) DESC"
 
 	rows, err := db.conn.Query(query, args...)
 	if err != nil {
@@ -517,8 +523,8 @@ func (db *DB) getFeedsFiltered(feedURLs []string) ([]Feed, error) {
 	for rows.Next() {
 		feed := Feed{}
 		err := rows.Scan(
-			&feed.URL, &feed.Title, &feed.Description, &feed.LastUpdated, &feed.ETag,
-			&feed.LastModified, &feed.LastFetchTime, &feed.LastSuccessfulFetch,
+			&feed.URL, &feed.Title, &feed.Description, scanNullableTime(&feed.LastUpdated), &feed.ETag,
+			&feed.LastModified, scanNullableTime(&feed.LastFetchTime), scanNullableTime(&feed.LastSuccessfulFetch),
 			&feed.ErrorCount, &feed.UserAgent, &feed.Type, &feed.ScrapeSelector,
 			&feed.LastError, &feed.LatestItemDate, &feed.FeedJSON,
 		)
