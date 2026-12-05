@@ -35,18 +35,24 @@ func getStringWithDefault(key, defaultValue string) string {
 }
 
 const (
-	defaultPort                   = 8080
-	defaultOutputDir              = "./build"
-	DefaultTimeout                = 30 * time.Second
-	DefaultConcurrency            = 32
-	DefaultMaxItems               = 100
-	DefaultDirPerm                = 0o755
-	DefaultMinItemsPerFeed        = 5   // Render: minimum items to show per feed
-	DefaultMaxItemsPerFeed        = 50  // Render: maximum items to show per feed
-	DefaultMinItemsKeepPurge      = 10  // Purge: minimum items to keep per feed
-	DefaultFeedsPerPage           = 25  // Render: feeds per page for pagination
-	DefaultTopicMaxFeedRatio      = 0.8 // Render: Default max ratio of items from one feed before topic is rejected
-	DefaultTopicMinDiversityCount = 2   // Render: Min topic size before applying diversity limits
+	defaultPort              = 8080
+	defaultOutputDir         = "./build"
+	DefaultTimeout           = 30 * time.Second
+	DefaultConcurrency       = 32
+	DefaultMaxItems          = 100
+	DefaultDirPerm           = 0o755
+	DefaultMinItemsPerFeed   = 5  // Render: minimum items to show per feed
+	DefaultMaxItemsPerFeed   = 50 // Render: maximum items to show per feed
+	DefaultMinItemsKeepPurge = 10 // Purge: minimum items to keep per feed
+	DefaultFeedsPerPage      = 25 // Render: feeds per page for pagination
+	// DefaultRenderSort orders feeds by activity rather than raw recency, so a
+	// quiet feed surfaces when it posts (issue #86). "recency" restores the
+	// previous behavior.
+	DefaultRenderSort             = "activity"
+	DefaultActivityFloorDays      = 1.0  // Render: minimum cadence used by the activity ratio
+	DefaultActivityCeilingDays    = 90.0 // Render: maximum cadence used by the activity ratio
+	DefaultTopicMaxFeedRatio      = 0.8  // Render: Default max ratio of items from one feed before topic is rejected
+	DefaultTopicMinDiversityCount = 2    // Render: Min topic size before applying diversity limits
 
 	// DefaultEmbedBaseURL points at a local Ollama. A hosted provider is the
 	// same code path with a different URL and an API key.
@@ -118,6 +124,9 @@ type RenderConfig struct {
 	DefaultMinItemsPerFeed int     `mapstructure:"default_min_items_per_feed"`
 	DefaultMaxItemsPerFeed int     `mapstructure:"default_max_items_per_feed"`
 	FeedsPerPage           int     `mapstructure:"feeds_per_page"`
+	Sort                   string  `mapstructure:"sort"`
+	ActivityFloorDays      float64 `mapstructure:"activity_floor_days"`
+	ActivityCeilingDays    float64 `mapstructure:"activity_ceiling_days"`
 	TopicMaxFeedRatio      float32 `mapstructure:"topic_max_feed_ratio"`
 	TopicMinDiversityCount int     `mapstructure:"topic_min_diversity_count"`
 }
@@ -246,6 +255,9 @@ func LoadConfig() *Config {
 			DefaultMinItemsPerFeed: getIntWithDefault("render.default_min_items_per_feed", DefaultMinItemsPerFeed),
 			DefaultMaxItemsPerFeed: getIntWithDefault("render.default_max_items_per_feed", DefaultMaxItemsPerFeed),
 			FeedsPerPage:           getIntWithDefault("render.feeds_per_page", DefaultFeedsPerPage),
+			Sort:                   getStringWithDefault("render.sort", DefaultRenderSort),
+			ActivityFloorDays:      getFloat64WithDefault("render.activity_floor_days", DefaultActivityFloorDays),
+			ActivityCeilingDays:    getFloat64WithDefault("render.activity_ceiling_days", DefaultActivityCeilingDays),
 			TopicMaxFeedRatio:      float32(getFloat64WithDefault("render.topic_max_feed_ratio", DefaultTopicMaxFeedRatio)),
 			TopicMinDiversityCount: getIntWithDefault("render.topic_min_diversity_count", DefaultTopicMinDiversityCount),
 		},
@@ -331,6 +343,9 @@ func GetDefault() *Config {
 			DefaultMinItemsPerFeed: DefaultMinItemsPerFeed,
 			DefaultMaxItemsPerFeed: DefaultMaxItemsPerFeed,
 			FeedsPerPage:           DefaultFeedsPerPage,
+			Sort:                   DefaultRenderSort,
+			ActivityFloorDays:      DefaultActivityFloorDays,
+			ActivityCeilingDays:    DefaultActivityCeilingDays,
 			TopicMaxFeedRatio:      DefaultTopicMaxFeedRatio,
 			TopicMinDiversityCount: DefaultTopicMinDiversityCount,
 		},

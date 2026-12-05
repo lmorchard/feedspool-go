@@ -20,11 +20,18 @@ import (
 
 // WorkflowConfig holds all configuration for rendering operations.
 type WorkflowConfig struct {
-	MaxAge                 string
-	Start                  string
-	End                    string
-	MinItemsPerFeed        int     // Minimum items to show per feed (0 = no minimum, use timespan only)
-	MaxItemsPerFeed        int     // Maximum items to show per feed (0 = no limit)
+	MaxAge          string
+	Start           string
+	End             string
+	MinItemsPerFeed int // Minimum items to show per feed (0 = no minimum, use timespan only)
+	MaxItemsPerFeed int // Maximum items to show per feed (0 = no limit)
+	// Sort selects how feeds are ordered: SortActivity (default) or
+	// SortRecency. Empty means SortActivity.
+	Sort string
+	// ActivityFloorDays and ActivityCeilingDays bound the cadence used by the
+	// activity ratio. Zero means use the package defaults.
+	ActivityFloorDays      float64
+	ActivityCeilingDays    float64
 	FeedsPerPage           int     // Feeds per page for pagination (0 = no pagination)
 	TopicMaxFeedRatio      float32 // Maximum ratio of items allowed from a single feed before rejecting the topic
 	TopicMinDiversityCount int     // Min items before applying diversity ratio limit
@@ -76,6 +83,19 @@ func summarize(feeds []database.Feed, items map[string][]database.Item) *Result 
 		}
 	}
 	return result
+}
+
+// activityParams resolves the activity-sort tuning from the config, falling
+// back to the package defaults for anything unset.
+func (c *WorkflowConfig) activityParams() ActivityParams {
+	params := defaultActivityParams()
+	if c.ActivityFloorDays > 0 {
+		params.CadenceFloorDays = c.ActivityFloorDays
+	}
+	if c.ActivityCeilingDays > 0 {
+		params.CadenceCeilingDays = c.ActivityCeilingDays
+	}
+	return params
 }
 
 // ExecuteWorkflow performs the complete render operation with the given configuration.
@@ -130,12 +150,12 @@ func ExecuteWorkflow(config *WorkflowConfig) (*Result, error) {
 		logrus.Info("No feeds found matching criteria")
 	}
 
-	// Apply max items per feed limit if configured
-	if config.MaxItemsPerFeed > 0 {
-		items = limitItemsPerFeed(items, config.MaxItemsPerFeed)
-		if !config.Quiet {
-			logrus.Infof("Limited to maximum %d items per feed", config.MaxItemsPerFeed)
-		}
+	items = applyMaxItemsPerFeed(config, items)
+
+	// Order feeds. The query returns newest-item-first, which is both the
+	// recency order and the tiebreak for the activity order.
+	if feeds, err = orderFeeds(db, config, feeds, items, endTime); err != nil {
+		return nil, err
 	}
 
 	// Generate site. FormatTimeWindow is called once here rather than three
@@ -208,6 +228,43 @@ func resolveSiteTitle(override, listTitle string) string {
 		return listTitle
 	}
 	return DefaultSiteTitle
+}
+
+// applyMaxItemsPerFeed trims each feed's items to the configured maximum.
+func applyMaxItemsPerFeed(config *WorkflowConfig, items map[string][]database.Item) map[string][]database.Item {
+	if config.MaxItemsPerFeed <= 0 {
+		return items
+	}
+	limited := limitItemsPerFeed(items, config.MaxItemsPerFeed)
+	if !config.Quiet {
+		logrus.Infof("Limited to maximum %d items per feed", config.MaxItemsPerFeed)
+	}
+	return limited
+}
+
+// orderFeeds applies the configured feed ordering. Recency mode returns the
+// query's own order untouched; activity mode needs the per-feed cadences and
+// reorders by how overdue each feed is relative to its rhythm.
+func orderFeeds(db *database.DB, config *WorkflowConfig, feeds []database.Feed,
+	items map[string][]database.Item, now time.Time,
+) ([]database.Feed, error) {
+	if config.Sort == SortRecency {
+		return feeds, nil
+	}
+
+	cadences, err := db.GetFeedCadences()
+	if err != nil {
+		return nil, err
+	}
+
+	params := config.activityParams()
+	params.Now = now
+	ordered := sortFeeds(config.Sort, feeds, items, cadences, params)
+
+	if !config.Quiet {
+		logrus.Infof("Ordered %d feeds by activity", len(ordered))
+	}
+	return ordered, nil
 }
 
 func queryData(
