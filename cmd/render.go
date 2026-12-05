@@ -28,6 +28,7 @@ var (
 	renderMinItemsPerFeed        int
 	renderMaxItemsPerFeed        int
 	renderFeedsPerPage           int
+	renderFeedsSort              string
 	renderTopicMaxFeedRatio      float32
 	renderTopicMinDiversityCount int
 	renderTopicGrowthMargin      int
@@ -77,6 +78,8 @@ func init() {
 		"Maximum items to show per feed (-1 = use config default, 0 = no limit)")
 	renderCmd.Flags().IntVar(&renderFeedsPerPage, "feeds-per-page", -1,
 		"Feeds per page for pagination (-1 = use config default, 0 = disable pagination)")
+	renderCmd.Flags().StringVar(&renderFeedsSort, "feeds-sort", "",
+		"How to order feeds: activity (default) or recency (empty = use config default)")
 	renderCmd.Flags().Float32Var(&renderTopicMaxFeedRatio, "topic-max-feed-ratio", -1.0,
 		"Max ratio of items from one feed before topic is rejected (-1 = use config default)")
 	renderCmd.Flags().IntVar(&renderTopicMinDiversityCount, "topic-min-diversity-count", -1,
@@ -220,6 +223,9 @@ func buildRenderConfig(cmd *cobra.Command, cfg *config.Config) *renderer.Workflo
 		MinItemsPerFeed:        cfg.Render.DefaultMinItemsPerFeed,
 		MaxItemsPerFeed:        cfg.Render.DefaultMaxItemsPerFeed,
 		FeedsPerPage:           cfg.Render.FeedsPerPage,
+		Sort:                   cfg.Render.Sort,
+		ActivityFloorDays:      cfg.Render.ActivityFloorDays,
+		ActivityCeilingDays:    cfg.Render.ActivityCeilingDays,
 		TopicMaxFeedRatio:      cfg.Render.TopicMaxFeedRatio,
 		TopicMinDiversityCount: cfg.Render.TopicMinDiversityCount,
 		TopicGrowthMargin:      cfg.Topics.GrowthMargin,
@@ -252,6 +258,9 @@ func buildRenderConfig(cmd *cobra.Command, cfg *config.Config) *renderer.Workflo
 	}
 	if renderFeedsPerPage >= 0 {
 		renderConfig.FeedsPerPage = renderFeedsPerPage
+	}
+	if renderFeedsSort != "" {
+		renderConfig.Sort = renderFeedsSort
 	}
 	applyTopicRenderFlags(renderConfig)
 	if cmd.Flags().Changed("output") {
