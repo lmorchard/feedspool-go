@@ -33,6 +33,9 @@ const (
 	testH1TechBlogsSub     = "<h1><a href=\"../index.html\" class=\"home-link\">Tech Blogs</a></h1>"
 	testTitleTechBlogsHTML = "<title>Tech Blogs</title>"
 	testTopicGo            = "Go Programming"
+	testMaxAge24h          = "24h"
+	testVideoID            = "dQw4w9WgXcQ"
+	testVideoWatchURL      = "https://www.youtube.com/watch?v=" + testVideoID
 )
 
 // newTestWorkflow builds a database with one feed and two items, and returns a
@@ -85,7 +88,7 @@ func newTestWorkflow(t *testing.T, withFeed bool) (*WorkflowConfig, time.Time) {
 	db.Close()
 
 	return &WorkflowConfig{
-		MaxAge:    "24h",
+		MaxAge:    testMaxAge24h,
 		OutputDir: filepath.Join(tmpDir, "build"),
 		Database:  dbPath,
 	}, newestItem

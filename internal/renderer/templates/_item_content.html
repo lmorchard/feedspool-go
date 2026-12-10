@@ -1,0 +1,98 @@
+{{/*
+  itemContent — the body of a single feed item, rendered inside an <li>/<div>
+  list of the feed page. Invoked as:
+      {{template "itemContent" (dict "Item" . "Metadata" $.Metadata)}}
+  so the partial is self-contained (it does not rely on the caller's $ or field
+  layout) and can be overridden on its own from a custom --templates dir.
+
+  YouTube links (watch?v=, youtu.be/, /embed/, /shorts/, /live/) render as a
+  thumbnail card that expands into a lazy youtube-nocookie embed; every other
+  item keeps the stock content-isolation-iframe rendering.
+*/}}
+{{define "itemContent"}}
+{{$item := .Item}}
+{{$metadata := .Metadata}}
+{{$vid := youtubeID $item.Link}}
+{{if $vid}}
+{{/* --- YouTube video: click-to-load embed --------------------------------- */}}
+<details class="item item-video">
+    <summary class="item-summary">
+        <div class="item-thumbnail video-thumb" data-video-id="{{$vid}}">
+            <img src="https://i.ytimg.com/vi/{{$vid}}/mqdefault.jpg" alt="" loading="lazy" class="thumbnail">
+            <span class="video-play" aria-hidden="true">▶</span>
+        </div>
+        <div class="item-info">
+            <span class="item-title">
+                {{$title := $item.Title}}
+                {{if eq $title ""}}{{$title = "Untitled video"}}{{end}}
+                <a href="{{$item.Link}}" target="_blank">{{$title}}</a>
+            </span>
+            <div class="item-excerpt">YouTube video · {{$item.EffectiveDate.Format "Jan 2, 2006"}}</div>
+        </div>
+        <time class="item-date" datetime="{{$item.EffectiveDate.Format "2006-01-02T15:04:05Z07:00"}}">{{$item.EffectiveDate.Format "Jan 2, 2006 15:04 UTC"}}</time>
+    </summary>
+    <div class="item-content video-embed">
+        {{/* No src until opened — data-src is promoted to src by the inline
+             script, so a page with many videos loads no players up front. */}}
+        <iframe
+            class="youtube-player"
+            data-src="https://www.youtube-nocookie.com/embed/{{$vid}}?autoplay=1"
+            title="{{$item.Title}}"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowfullscreen></iframe>
+    </div>
+</details>
+{{else}}
+{{/* --- Generic item: stock rendering (unchanged) -------------------------- */}}
+<details class="item">
+    <summary class="item-summary">
+        {{$md := index $metadata $item.Link}}
+        {{if and $md $md.ImageURL.Valid}}
+        <div class="item-thumbnail">
+            <img data-src="{{$md.ImageURL.String}}" alt="" loading="lazy" class="thumbnail">
+        </div>
+        {{end}}
+        <div class="item-info">
+            <span class="item-title">
+                {{$title := $item.Title}}
+                {{if eq $title ""}}
+                    {{if $item.Summary}}
+                        {{$title = printf "%.80s..." $item.Summary}}
+                    {{else if $item.Content}}
+                        {{$title = printf "%.80s..." $item.Content}}
+                    {{else}}
+                        {{$title = "Untitled"}}
+                    {{end}}
+                {{end}}
+                {{if $item.Link}}
+                <a href="{{$item.Link}}" target="_blank">{{$title}}</a>
+                {{else}}
+                {{$title}}
+                {{end}}
+            </span>
+            <div class="item-excerpt">
+                {{if $item.Summary}}
+                    {{printf "%.200s..." ($item.Summary | stripHTML)}}
+                {{else if $item.Content}}
+                    {{printf "%.200s..." ($item.Content | stripHTML)}}
+                {{end}}
+            </div>
+        </div>
+        <time class="item-date" datetime="{{$item.EffectiveDate.Format "2006-01-02T15:04:05Z07:00"}}">{{$item.EffectiveDate.Format "Jan 2, 2006 15:04 UTC"}}</time>
+    </summary>
+    <div class="item-content">
+        {{if $item.Content}}
+            <content-isolation-iframe>
+                <iframe data-src="{{$item.Content | iframeContent}}" class="content-iframe"></iframe>
+            </content-isolation-iframe>
+        {{else if $item.Summary}}
+            <content-isolation-iframe>
+                <iframe data-src="{{$item.Summary | iframeContent}}" class="content-iframe"></iframe>
+            </content-isolation-iframe>
+        {{else}}
+            <p><em>No content available</em></p>
+        {{end}}
+    </div>
+</details>
+{{end}}
+{{end}}

@@ -44,13 +44,13 @@ func TestYoutubeID(t *testing.T) {
 		url  string
 		want string
 	}{
-		{"watch", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ"},
-		{"watch with params", "https://www.youtube.com/watch?app=desktop&v=dQw4w9WgXcQ&t=30s", "dQw4w9WgXcQ"},
-		{"short link", "https://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ"},
-		{"embed", "https://www.youtube.com/embed/dQw4w9WgXcQ", "dQw4w9WgXcQ"},
-		{"shorts", "https://www.youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ"},
-		{"live", "https://www.youtube.com/live/dQw4w9WgXcQ", "dQw4w9WgXcQ"},
-		{"not youtube", "https://example.com/watch?v=dQw4w9WgXcQ", ""},
+		{"watch", "https://www.youtube.com/watch?v=" + testVideoID, testVideoID},
+		{"watch with params", "https://www.youtube.com/watch?app=desktop&v=" + testVideoID + "&t=30s", testVideoID},
+		{"short link", "https://youtu.be/" + testVideoID, testVideoID},
+		{"embed", "https://www.youtube.com/embed/" + testVideoID, testVideoID},
+		{"shorts", "https://www.youtube.com/shorts/" + testVideoID, testVideoID},
+		{"live", "https://www.youtube.com/live/" + testVideoID, testVideoID},
+		{"not youtube", "https://example.com/watch?v=" + testVideoID, ""},
 		{"channel page", "https://www.youtube.com/@adriansdigitalbasement", ""},
 		{"empty", "", ""},
 	}
