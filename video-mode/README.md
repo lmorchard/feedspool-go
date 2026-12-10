@@ -37,6 +37,12 @@ feedspool render --templates ./video-mode/templates --output ./site --max-age 7d
   defaults, so only `feed.html` needs to be customized.
 - Video-mode CSS is injected in a `<style>` block scoped to `.item-video` /
   `.video-embed`, so it does not leak into the stock styles.
+- **Players load lazily.** A player starts with only `data-src` (no `src`), so a
+  page with 50 videos loads zero players up front. A small inline script
+  promotes `data-src` → `src` when the item's `<details>` is opened (with
+  `?autoplay=1`), and drops `src` again when it is collapsed — so many open
+  videos do not keep decoding in the background. Verified in-browser: N open
+  items → exactly N live players.
 
 ## Files
 
