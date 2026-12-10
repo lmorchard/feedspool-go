@@ -15,8 +15,15 @@
             text-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none;
         }
         .item-video[open] .video-thumb { display: none; }
-        .video-embed { aspect-ratio: 16 / 9; width: 100%; max-width: 960px; }
-        .video-embed .youtube-player { width: 100%; height: 100%; border: 0; }
+        /* The player carries its own aspect-ratio so its height is derived from
+           its width. A parent-derived height does not work: the lightbox clones
+           this content into a flex column with no definite height, so a
+           `height: 100%` iframe collapses to the HTML default 150px and the
+           video renders as a wide sliver. */
+        .video-embed { width: 100%; max-width: 960px; margin-inline: auto; }
+        .video-embed .youtube-player {
+            width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; display: block;
+        }
     </style>
 </head>
 <body>
