@@ -46,6 +46,25 @@ func pluralize(n int, singular, plural string) string {
 	return plural
 }
 
+// youtubeIDPattern matches the common YouTube URL shapes and captures the
+// 11-character video id: watch?v=, youtu.be/, /embed/, /shorts/, /live/.
+var youtubeIDPattern = regexp.MustCompile(
+	`(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})`,
+)
+
+// youtubeID extracts the video id from a YouTube URL, or "" if none. It lets a
+// template embed a player without needing regex support of its own.
+func youtubeID(rawURL string) string {
+	if rawURL == "" {
+		return ""
+	}
+	m := youtubeIDPattern.FindStringSubmatch(rawURL)
+	if len(m) < 2 {
+		return ""
+	}
+	return m[1]
+}
+
 // LoadTemplateFromFS loads and parses a template from the given filesystem.
 func LoadTemplateFromFS(fsys fs.FS, name string) (*template.Template, error) {
 	// Load the iframe template first (for use in the function)
@@ -67,6 +86,7 @@ func LoadTemplateFromFS(fsys fs.FS, name string) (*template.Template, error) {
 		"sparkline":       sparklineSVG,
 		"trendDelta":      trendDelta,
 		"trendDeltaClass": trendDeltaClass,
+		"youtubeID":       youtubeID,
 		"html": func(s string) template.HTML {
 			// #nosec G203 - Intentional HTML output for template rendering
 			return template.HTML(s)

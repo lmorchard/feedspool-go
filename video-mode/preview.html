@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>feedspool — YouTube video mode (real data)</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --fg:#e6edf3; --dim:#8b949e; --accent:#58a6ff; --border:#30363d; --root:#d29922; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; padding:28px 20px 60px; }
+  .wrap { max-width:920px; margin:0 auto; }
+  header h1 { font-size:1.15rem; margin:0 0 4px; }
+  header .sub { color:var(--dim); font-size:.86rem; margin-bottom:8px; }
+  .prov { color:var(--dim); font-size:.78rem; border:1px dashed var(--border); border-radius:6px; padding:8px 12px; margin-bottom:22px; }
+  .prov code { color:var(--root); }
+  .feed { margin-bottom:34px; }
+  .feed-header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin:0 0 14px; padding-bottom:9px; border-bottom:1px solid var(--border); }
+  .feed-header h2 { font-size:1rem; margin:0; font-weight:600; }
+  .feed-header .meta { color:var(--dim); font-size:.78rem; white-space:nowrap; }
+  details.item { background:var(--panel); border:1px solid var(--border); border-radius:9px; margin-bottom:11px; overflow:hidden; }
+  summary.item-summary { display:flex; gap:14px; align-items:center; padding:12px 14px; cursor:pointer; list-style:none; }
+  summary.item-summary::-webkit-details-marker { display:none; }
+  .thumb { flex:0 0 168px; position:relative; border-radius:6px; overflow:hidden; background:#000; aspect-ratio:16/9; }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .play { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:2.1rem; color:#fff; text-shadow:0 1px 5px rgba(0,0,0,.7); pointer-events:none; }
+  .play::before { content:""; position:absolute; width:54px; height:38px; border-radius:9px; background:rgba(0,0,0,.55); }
+  .play span { position:relative; color:#ff0033; }
+  .item-info { flex:1 1 auto; min-width:0; }
+  .item-title { display:block; font-weight:600; margin-bottom:4px; }
+  .item-title a { color:var(--fg); text-decoration:none; }
+  .item-title a:hover { color:var(--accent); }
+  .item-excerpt { color:var(--dim); font-size:.83rem; }
+  .item-date { flex:0 0 auto; color:var(--dim); font-size:.76rem; white-space:nowrap; }
+  .item-video[open] .thumb { display:none; }
+  .item-video[open] summary.item-summary { border-bottom:1px solid var(--border); }
+  .embed { aspect-ratio:16/9; width:100%; background:#000; }
+  .embed iframe { width:100%; height:100%; border:0; display:block; }
+  .generic-tag { display:inline-block; font-size:.7rem; padding:1px 7px; border-radius:10px; background:#3fb95033; color:#3fb950; border:1px solid #3fb95055; margin-left:8px; }
+  .video-tag { display:inline-block; font-size:.68rem; padding:1px 7px; border-radius:10px; background:#ff003322; color:#ff6b81; border:1px solid #ff003355; margin-left:8px; font-weight:500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>YouTube Subscriptions — video mode</h1>
+    <div class="sub">feedspool custom template · YouTube items embed a player, everything else renders normally</div>
+    <div class="prov">
+      Real output from <code>feedspool render --templates video-mode/templates</code> — 20 fetched channels, 300 items.
+      This file is a trimmed, self-contained copy of one rendered feed page, with a second feed and a generic item appended for comparison.
+    </div>
+  </header>
+
+  <!-- Adrian's Digital Basement (real data) -->
+  <section class="feed">
+    <div class="feed-header">
+      <h2>Adrian's Digital Basement ][ <span class="video-tag">video feed</span></h2>
+      <span class="meta">Latest: Nov 29, 2026</span>
+    </div>
+
+    <details class="item item-video" open>
+      <summary class="item-summary">
+        <div class="thumb"><img src="https://i.ytimg.com/vi/gU0FGii4Mjo/mqdefault.jpg" alt=""><span class="play"><span>▶</span></span></div>
+        <div class="item-info">
+          <span class="item-title"><a href="https://www.youtube.com/watch?v=gU0FGii4Mjo" target="_blank">New open source firmware for the Zoyi ZT-703S is amazing!</a></span>
+          <div class="item-excerpt">YouTube video · Nov 29, 2026</div>
+        </div>
+        <time class="item-date">Nov 29, 2026</time>
+      </summary>
+      <div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/gU0FGii4Mjo" title="Zoyi firmware" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+    </details>
+
+    <details class="item item-video">
+      <summary class="item-summary">
+        <div class="thumb"><img src="https://i.ytimg.com/vi/hzSRqLKYy6M/mqdefault.jpg" alt=""><span class="play"><span>▶</span></span></div>
+        <div class="item-info">
+          <span class="item-title"><a href="https://www.youtube.com/watch?v=hzSRqLKYy6M" target="_blank">ADB after dark: Modern Commodore chip replacements (6526, SID, etc.)</a></span>
+          <div class="item-excerpt">YouTube video · Nov 19, 2026</div>
+        </div>
+        <time class="item-date">Nov 19, 2026</time>
+      </summary>
+      <div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/hzSRqLKYy6M" title="Commodore chips" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+    </details>
+
+    <details class="item item-video">
+      <summary class="item-summary">
+        <div class="thumb"><img src="https://i.ytimg.com/vi/hFZ2Nkpjyqs/mqdefault.jpg" alt=""><span class="play"><span>▶</span></span></div>
+        <div class="item-info">
+          <span class="item-title"><a href="https://www.youtube.com/watch?v=hFZ2Nkpjyqs" target="_blank">Fixing a broken amber CRT monitor (harder than expected) USI Pi4</a></span>
+          <div class="item-excerpt">YouTube video · Nov 12, 2026</div>
+        </div>
+        <time class="item-date">Nov 12, 2026</time>
+      </summary>
+      <div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/hFZ2Nkpjyqs" title="Amber CRT" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+    </details>
+
+    <details class="item item-video">
+      <summary class="item-summary">
+        <div class="thumb"><img src="https://i.ytimg.com/vi/hQY0DI7nKaM/mqdefault.jpg" alt=""><span class="play"><span>▶</span></span></div>
+        <div class="item-info">
+          <span class="item-title"><a href="https://www.youtube.com/watch?v=hQY0DI7nKaM" target="_blank">The trials and tribulations of 8" disk drives</a></span>
+          <div class="item-excerpt">YouTube video · Oct 29, 2026</div>
+        </div>
+        <time class="item-date">Oct 29, 2026</time>
+      </summary>
+      <div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/hQY0DI7nKaM" title="8-inch disk drives" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+    </details>
+  </section>
+
+  <!-- Zack Freedman (real data) -->
+  <section class="feed">
+    <div class="feed-header">
+      <h2>Zack Freedman <span class="video-tag">video feed</span></h2>
+      <span class="meta">Latest: Nov 11, 2026</span>
+    </div>
+
+    <details class="item item-video">
+      <summary class="item-summary">
+        <div class="thumb"><img src="https://i.ytimg.com/vi/ct-n2lI0I9g/mqdefault.jpg" alt=""><span class="play"><span>▶</span></span></div>
+        <div class="item-info">
+          <span class="item-title"><a href="https://www.youtube.com/watch?v=ct-n2lI0I9g" target="_blank">30 Hacks and Facts EVERY 3D Printer Should Know!</a></span>
+          <div class="item-excerpt">YouTube video · Nov 11, 2026</div>
+        </div>
+        <time class="item-date">Nov 11, 2026</time>
+      </summary>
+      <div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/ct-n2lI0I9g" title="3D printer hacks" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+    </details>
+
+    <details class="item item-video">
+      <summary class="item-summary">
+        <div class="thumb"><img src="https://i.ytimg.com/vi/LfxmMKMc52Q/mqdefault.jpg" alt=""><span class="play"><span>▶</span></span></div>
+        <div class="item-info">
+          <span class="item-title"><a href="https://www.youtube.com/watch?v=LfxmMKMc52Q" target="_blank">Turn 3D Printing Waste into FREE PROJECTS!</a></span>
+          <div class="item-excerpt">YouTube video · Sep 24, 2026</div>
+        </div>
+        <time class="item-date">Sep 24, 2026</time>
+      </summary>
+      <div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/LfxmMKMc52Q" title="3D printing waste" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+    </details>
+  </section>
+
+  <!-- Generic fallback (illustrative) -->
+  <section class="feed">
+    <div class="feed-header">
+      <h2>Mixed feed — fallback behavior <span class="generic-tag">non-video</span></h2>
+      <span class="meta">Nov 29, 2026</span>
+    </div>
+    <details class="item">
+      <summary class="item-summary">
+        <div class="item-info">
+          <span class="item-title"><a href="https://example.com/blog/post" target="_blank">A regular blog post (not a video)</a></span>
+          <div class="item-excerpt">Non-YouTube links fall through to the stock card — no player, no thumbnail, unchanged from default feedspool.</div>
+        </div>
+        <time class="item-date">Nov 29, 2026</time>
+      </summary>
+    </details>
+  </section>
+</div>
+</body>
+</html>

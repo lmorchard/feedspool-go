@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.Feed.Title}} - {{.SiteTitle}}</title>
+    <link rel="stylesheet" href="../index.css">
+    <script type="module" src="../index.js"></script>
+    <style>
+        /* Video-mode additions: keep them scoped so non-video feeds are unaffected. */
+        .item-video .video-thumb { position: relative; cursor: pointer; }
+        .item-video .video-play {
+            position: absolute; inset: 0; display: flex; align-items: center;
+            justify-content: center; font-size: 2rem; color: #fff;
+            text-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none;
+        }
+        .item-video[open] .video-thumb { display: none; }
+        .video-embed { aspect-ratio: 16 / 9; width: 100%; max-width: 960px; }
+        .video-embed .youtube-player { width: 100%; height: 100%; border: 0; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1><a href="../index.html" class="home-link">{{.SiteTitle}}</a></h1>
+        {{if .HasTopics}}
+        <nav class="site-nav">
+            <a href="../topics.html" class="nav-link">Trending</a>
+        </nav>
+        {{end}}
+        <details class="layout-options">
+            <summary class="options-trigger" aria-label="Options">⚙ <span class="options-label">Options</span></summary>
+            <div class="options-menu">
+                <label class="option-item">
+                    <input type="checkbox" id="show-thumbnails" checked>
+                    Show thumbnails
+                </label>
+                <fieldset class="option-group">
+                    <legend>View mode</legend>
+                    <label class="option-item">
+                        <input type="radio" name="view-mode" value="list" id="view-list" checked>
+                        List
+                    </label>
+                    <label class="option-item">
+                        <input type="radio" name="view-mode" value="card" id="view-card">
+                        Card
+                    </label>
+                </fieldset>
+            </div>
+        </details>
+    </header>
+
+    <time-formatter>
+    <layout-controller>
+        <main>
+            <details class="feed" id="feed-{{.FeedID}}" open>
+                <summary class="feed-header">
+                    <h2{{if .Feed.Description}} title="{{.Feed.Description}}"{{end}}>
+                        {{if .FeedFavicon}}<img src="{{.FeedFavicon}}" alt="" class="feed-favicon">{{end}}
+                        <a href="{{.Feed.URL}}" target="_blank" onclick="event.stopPropagation();">{{.Feed.Title}}</a>
+                    </h2>
+                    <time class="feed-last-updated" datetime="{{if .Feed.LatestItemDate.Valid}}{{.Feed.LatestItemDate.Time.Format "2006-01-02T15:04:05Z07:00"}}{{else}}{{.Feed.LastSuccessfulFetch.Format "2006-01-02T15:04:05Z07:00"}}{{end}}">{{if .Feed.LatestItemDate.Valid}}Latest: {{.Feed.LatestItemDate.Time.Format "Jan 2, 2006 15:04 UTC"}}{{else}}Fetched: {{.Feed.LastSuccessfulFetch.Format "Jan 2, 2006 15:04 UTC"}}{{end}}</time>
+                </summary>
+
+                <lazy-image-loader>
+            <div class="items">
+                {{range .Items}}
+                {{$vid := youtubeID .Link}}
+                {{if $vid}}
+                {{/* --- YouTube video: embed a click-to-load player --- */}}
+                <details class="item item-video">
+                    <summary class="item-summary">
+                        <div class="item-thumbnail video-thumb" data-video-id="{{$vid}}">
+                            <img src="https://i.ytimg.com/vi/{{$vid}}/mqdefault.jpg" alt="" loading="lazy" class="thumbnail">
+                            <span class="video-play" aria-hidden="true">▶</span>
+                        </div>
+                        <div class="item-info">
+                            <span class="item-title">
+                                {{$title := .Title}}
+                                {{if eq $title ""}}{{$title = "Untitled video"}}{{end}}
+                                <a href="{{.Link}}" target="_blank">{{$title}}</a>
+                            </span>
+                            <div class="item-excerpt">YouTube video · {{.EffectiveDate.Format "Jan 2, 2006"}}</div>
+                        </div>
+                        <time class="item-date" datetime="{{.EffectiveDate.Format "2006-01-02T15:04:05Z07:00"}}">{{.EffectiveDate.Format "Jan 2, 2006 15:04 UTC"}}</time>
+                    </summary>
+                    <div class="item-content video-embed">
+                        <iframe
+                            class="youtube-player"
+                            data-src="https://www.youtube-nocookie.com/embed/{{$vid}}"
+                            src="https://www.youtube-nocookie.com/embed/{{$vid}}"
+                            title="{{.Title}}"
+                            loading="lazy"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                            allowfullscreen></iframe>
+                    </div>
+                </details>
+                {{else}}
+                {{/* --- Generic item: stock rendering --- */}}
+                <details class="item">
+                    <summary class="item-summary">
+                        {{$metadata := index $.Metadata .Link}}
+                        {{if and $metadata $metadata.ImageURL.Valid}}
+                        <div class="item-thumbnail">
+                            <img data-src="{{$metadata.ImageURL.String}}" alt="" loading="lazy" class="thumbnail">
+                        </div>
+                        {{end}}
+                        <div class="item-info">
+                            <span class="item-title">
+                                {{$title := .Title}}
+                                {{if eq $title ""}}
+                                    {{if .Summary}}
+                                        {{$title = printf "%.80s..." .Summary}}
+                                    {{else if .Content}}
+                                        {{$title = printf "%.80s..." .Content}}
+                                    {{else}}
+                                        {{$title = "Untitled"}}
+                                    {{end}}
+                                {{end}}
+                                {{if .Link}}
+                                <a href="{{.Link}}" target="_blank">{{$title}}</a>
+                                {{else}}
+                                {{$title}}
+                                {{end}}
+                            </span>
+                            <div class="item-excerpt">
+                                {{if .Summary}}
+                                    {{printf "%.200s..." (.Summary | stripHTML)}}
+                                {{else if .Content}}
+                                    {{printf "%.200s..." (.Content | stripHTML)}}
+                                {{end}}
+                            </div>
+                        </div>
+                        <time class="item-date" datetime="{{.EffectiveDate.Format "2006-01-02T15:04:05Z07:00"}}">{{.EffectiveDate.Format "Jan 2, 2006 15:04 UTC"}}</time>
+                    </summary>
+                    <div class="item-content">
+                        {{if .Content}}
+                            <content-isolation-iframe>
+                                <iframe data-src="{{.Content | iframeContent}}" class="content-iframe"></iframe>
+                            </content-isolation-iframe>
+                        {{else if .Summary}}
+                            <content-isolation-iframe>
+                                <iframe data-src="{{.Summary | iframeContent}}" class="content-iframe"></iframe>
+                            </content-isolation-iframe>
+                        {{else}}
+                            <p><em>No content available</em></p>
+                        {{end}}
+                    </div>
+                </details>
+                {{end}}
+                {{end}}
+            </div>
+            </lazy-image-loader>
+        </details>
+        </main>
+        <lightbox-overlay></lightbox-overlay>
+    </layout-controller>
+    </time-formatter>
+
+    <footer>
+        <p>Generated by feedspool at {{.GeneratedAt.Format "2006-01-02 15:04:05 UTC"}}</p>
+    </footer>
+</body>
+</html>
