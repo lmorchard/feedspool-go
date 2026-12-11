@@ -4,13 +4,21 @@ import (
 	"bytes"
 	"embed"
 	"encoding/base64"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"regexp"
+	"sort"
 	"strings"
+
+	"github.com/lmorchard/feedspool-go/internal/database"
 )
 
-//go:embed templates
+// The all: prefix includes files Go's embed would otherwise skip, notably the
+// "_"-prefixed partials (e.g. templates/_item_content.html) — embed ignores
+// names beginning with "_" or "." unless they are named or all:-prefixed.
+//
+//go:embed all:templates
 var embeddedTemplates embed.FS
 
 //go:embed assets
@@ -65,24 +73,10 @@ func youtubeID(rawURL string) string {
 	return m[1]
 }
 
-// LoadTemplateFromFS loads and parses a template from the given filesystem.
-func LoadTemplateFromFS(fsys fs.FS, name string) (*template.Template, error) {
-	// Load the iframe template first (for use in the function)
-	iframeTemplateContent, err := fs.ReadFile(fsys, "iframe_content.html")
-	if err != nil {
-		// Fall back to embedded if custom doesn't exist
-		iframeTemplateContent, err = fs.ReadFile(GetEmbeddedTemplates(), "iframe_content.html")
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	iframeTmpl, err := template.New("iframe").Parse(string(iframeTemplateContent))
-	if err != nil {
-		return nil, err
-	}
-
-	tmpl := template.New(name).Funcs(template.FuncMap{
+// templateFuncMap returns the helper functions every template shares,
+// including the iframe-content encoder that closes over iframeTmpl.
+func templateFuncMap(iframeTmpl *template.Template) template.FuncMap {
+	return template.FuncMap{
 		"sparkline":       sparklineSVG,
 		"trendDelta":      trendDelta,
 		"trendDeltaClass": trendDeltaClass,
@@ -141,6 +135,32 @@ func LoadTemplateFromFS(fsys fs.FS, name string) (*template.Template, error) {
 			return b
 		},
 		"pluralize": pluralize,
+		// itemPtr returns a pointer to the slice element, so a partial invoked
+		// through dict (which boxes values as interface{}) still resolves
+		// pointer-receiver methods such as database.Item.EffectiveDate.
+		"itemPtr": func(items []database.Item, i int) *database.Item {
+			if i < 0 || i >= len(items) {
+				return nil
+			}
+			return &items[i]
+		},
+		// dict builds a map from alternating key/value arguments, so a named
+		// partial can receive more than one value (e.g. an item plus the page
+		// metadata map) without a dedicated struct per call site.
+		"dict": func(kv ...interface{}) (map[string]interface{}, error) {
+			if len(kv)%2 != 0 {
+				return nil, fmt.Errorf("dict: odd number of arguments")
+			}
+			m := make(map[string]interface{}, len(kv)/2)
+			for i := 0; i < len(kv); i += 2 {
+				key, ok := kv[i].(string)
+				if !ok {
+					return nil, fmt.Errorf("dict: key %v is not a string", kv[i])
+				}
+				m[key] = kv[i+1]
+			}
+			return m, nil
+		},
 		// Helper for feed range display in pagination
 		"feedRange": func(pageNum, feedsPerPage, totalFeeds int) map[string]int {
 			start := (pageNum-1)*feedsPerPage + 1
@@ -153,14 +173,95 @@ func LoadTemplateFromFS(fsys fs.FS, name string) (*template.Template, error) {
 				"End":   end,
 			}
 		},
-	})
+	}
+}
 
-	content, err := fs.ReadFile(fsys, name)
+// LoadTemplateFromFS loads and parses a template from the given filesystem.
+func LoadTemplateFromFS(fsys fs.FS, name string) (*template.Template, error) {
+	iframeTmpl, err := loadIframeTemplate(fsys)
 	if err != nil {
 		return nil, err
 	}
 
-	return tmpl.Parse(string(content))
+	tmpl := template.New(name).Funcs(templateFuncMap(iframeTmpl))
+
+	content, err := readWithFallback(fsys, name)
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := tmpl.Parse(string(content)); err != nil {
+		return nil, err
+	}
+
+	// Parse partial templates ("_*.html") into the same set so a template may
+	// reference them with {{template "name" .}}, and a custom template
+	// directory can override just one piece (e.g. _item_content.html).
+	for _, n := range partialNames(fsys) {
+		b, err := readWithFallback(fsys, n)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tmpl.Parse(string(b)); err != nil {
+			return nil, err
+		}
+	}
+
+	return tmpl, nil
+}
+
+// loadIframeTemplate parses iframe_content.html, preferring the given
+// filesystem and falling back to the embedded copy.
+func loadIframeTemplate(fsys fs.FS) (*template.Template, error) {
+	content, err := readWithFallback(fsys, "iframe_content.html")
+	if err != nil {
+		return nil, err
+	}
+	return template.New("iframe").Parse(string(content))
+}
+
+// readWithFallback reads name from fsys, falling back to the embedded templates
+// when the given filesystem lacks it. This lets a custom template directory
+// override one file (or partial) without copying the rest.
+func readWithFallback(fsys fs.FS, name string) ([]byte, error) {
+	if b, err := fs.ReadFile(fsys, name); err == nil {
+		return b, nil
+	}
+	return fs.ReadFile(GetEmbeddedTemplates(), name)
+}
+
+// partialNames returns the sorted names of every "_*.html" partial present in
+// either fsys or the embedded templates, so a custom directory that overrides
+// only some partials still resolves the rest.
+func partialNames(fsys fs.FS) []string {
+	names := map[string]bool{}
+	collectPartialNames(fsys, names)
+	collectPartialNames(GetEmbeddedTemplates(), names)
+
+	out := make([]string, 0, len(names))
+	for n := range names {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// collectPartialNames adds the name of every "_*.html" file directly under root
+// to names. A filesystem that cannot be read contributes nothing.
+func collectPartialNames(root fs.FS, names map[string]bool) {
+	entries, err := fs.ReadDir(root, ".")
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		n := e.Name()
+		if strings.HasPrefix(n, "_") && strings.HasSuffix(n, ".html") {
+			names[n] = true
+		}
+	}
 }
 
 // LoadDefaultTemplate loads the default index.html template from embedded files.
