@@ -10,9 +10,10 @@
 <body>
     <header>
         <h1><a href="../index.html" class="home-link">{{.SiteTitle}}</a></h1>
-        {{if .HasTopics}}
+        {{if or .HasTopics .HasSiteIndex}}
         <nav class="site-nav">
-            <a href="../topics.html" class="nav-link">Trending</a>
+            {{if .HasSiteIndex}}<a href="../../index.html" class="nav-link">All Sites</a>{{end}}
+            {{if .HasTopics}}<a href="../topics.html" class="nav-link">Trending</a>{{end}}
         </nav>
         {{end}}
         <details class="layout-options">
