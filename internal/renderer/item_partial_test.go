@@ -156,3 +156,38 @@ func TestCustomPartialOverridesEmbedded(t *testing.T) {
 		t.Errorf("custom _item_content.html did not override the embedded partial")
 	}
 }
+
+// TestSharedAssetsIncludeYouTubePlayerAndLightboxWiring verifies the video CSS
+// and lazy-player JS live in the shared asset bundle (so index.html via
+// <link-loader> and card-view lightbox both work, not only standalone feed.html).
+func TestSharedAssetsIncludeYouTubePlayerAndLightboxWiring(t *testing.T) {
+	cfg := newMixedWorkflow(t)
+
+	if _, err := ExecuteWorkflow(cfg); err != nil {
+		t.Fatalf("ExecuteWorkflow() error = %v", err)
+	}
+
+	const (
+		itemCSS    = "css/item.css"
+		activateFn = "activateYouTubePlayers"
+	)
+	checks := []struct {
+		rel  string
+		want string
+	}{
+		{itemCSS, "aspect-ratio: 16 / 9"},
+		{itemCSS, ".youtube-player"},
+		{"js/youtube-player.js", activateFn},
+		{"js/lightbox-overlay.js", activateFn},
+		{"index.js", "./js/youtube-player.js"},
+	}
+	for _, c := range checks {
+		b, err := os.ReadFile(filepath.Join(cfg.OutputDir, c.rel))
+		if err != nil {
+			t.Fatalf("failed to read %s: %v", c.rel, err)
+		}
+		if !strings.Contains(string(b), c.want) {
+			t.Errorf("%s missing %q", c.rel, c.want)
+		}
+	}
+}

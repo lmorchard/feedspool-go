@@ -5,6 +5,8 @@
  * Only activates in card view mode.
  */
 
+import { activateYouTubePlayers } from './youtube-player.js';
+
 export class LightboxOverlay extends HTMLElement {
     constructor() {
         super();
@@ -166,6 +168,9 @@ export class LightboxOverlay extends HTMLElement {
                     iframe.connectedCallback();
                 }
             });
+
+            // Promote lazy YouTube players cloned from collapsed card-view items
+            activateYouTubePlayers(contentClone);
         }
     }
 
