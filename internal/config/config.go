@@ -120,6 +120,7 @@ type RenderConfig struct {
 	TemplatesDir           string
 	AssetsDir              string
 	DefaultMaxAge          string
+	MaxFeedAge             string  `mapstructure:"max_feed_age"`
 	DefaultClean           bool    `mapstructure:"default_clean"`
 	DefaultMinItemsPerFeed int     `mapstructure:"default_min_items_per_feed"`
 	DefaultMaxItemsPerFeed int     `mapstructure:"default_max_items_per_feed"`
@@ -251,6 +252,7 @@ func LoadConfig() *Config {
 			TemplatesDir:           viper.GetString("render.templates_dir"),
 			AssetsDir:              viper.GetString("render.assets_dir"),
 			DefaultMaxAge:          viper.GetString("render.default_max_age"),
+			MaxFeedAge:             viper.GetString("render.max_feed_age"),
 			DefaultClean:           viper.GetBool("render.default_clean"),
 			DefaultMinItemsPerFeed: getIntWithDefault("render.default_min_items_per_feed", DefaultMinItemsPerFeed),
 			DefaultMaxItemsPerFeed: getIntWithDefault("render.default_max_items_per_feed", DefaultMaxItemsPerFeed),

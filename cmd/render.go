@@ -17,6 +17,7 @@ import (
 
 var (
 	renderMaxAge                 string
+	renderMaxFeedAge             string
 	renderStart                  string
 	renderEnd                    string
 	renderOutput                 string
@@ -70,6 +71,8 @@ Use 'feedspool init --extract-templates' to extract default templates for custom
 
 func init() {
 	renderCmd.Flags().StringVar(&renderMaxAge, "max-age", "", "Show feeds updated within duration (e.g., 24h, 7d)")
+	renderCmd.Flags().StringVar(&renderMaxFeedAge, "max-feed-age", "",
+		"Exclude feeds whose newest item is older than duration (e.g., 180d; 0 = disable)")
 	renderCmd.Flags().StringVar(&renderStart, "start", "", "Start time (RFC3339 format)")
 	renderCmd.Flags().StringVar(&renderEnd, "end", "", "End time (RFC3339 format)")
 	renderCmd.Flags().IntVar(&renderMinItemsPerFeed, "min-items-per-feed", -1,
@@ -218,6 +221,7 @@ func buildRenderConfig(cmd *cobra.Command, cfg *config.Config) *renderer.Workflo
 	// Start with config file values
 	renderConfig := &renderer.WorkflowConfig{
 		MaxAge:                 cfg.Render.DefaultMaxAge,
+		MaxFeedAge:             cfg.Render.MaxFeedAge,
 		Start:                  "",
 		End:                    "",
 		MinItemsPerFeed:        cfg.Render.DefaultMinItemsPerFeed,
@@ -243,6 +247,9 @@ func buildRenderConfig(cmd *cobra.Command, cfg *config.Config) *renderer.Workflo
 	// Override with command line flags if provided
 	if renderMaxAge != "" {
 		renderConfig.MaxAge = renderMaxAge
+	}
+	if cmd.Flags().Changed("max-feed-age") {
+		renderConfig.MaxFeedAge = renderMaxFeedAge
 	}
 	if renderStart != "" {
 		renderConfig.Start = renderStart

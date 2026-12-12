@@ -11,6 +11,7 @@
     <header>
         <h1><a href="index.html" class="home-link">{{.SiteTitle}}</a></h1>
         <nav class="site-nav">
+            {{if .HasSiteIndex}}<a href="../index.html" class="nav-link">All Sites</a>{{end}}
             <a href="topics.html" class="nav-link active">Trending</a>
         </nav>
         <details class="layout-options">

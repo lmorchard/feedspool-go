@@ -32,10 +32,11 @@ const DefaultSiteTitle = "feedspool"
 // {{.SiteTitle}}, not {{.SiteChrome.SiteTitle}} — because Go promotes an
 // embedded struct's fields.
 type SiteChrome struct {
-	SiteTitle   string
-	TimeWindow  string
-	GeneratedAt time.Time
-	HasTopics   bool
+	SiteTitle    string
+	TimeWindow   string
+	GeneratedAt  time.Time
+	HasTopics    bool
+	HasSiteIndex bool
 }
 
 // TopicFeedGroup groups items by their source feed within a topic.

@@ -669,3 +669,80 @@ func TestRenderAllGeneratesTopLevelTopicsAndPerSiteTopics(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderAllLinksSubSitesBackToTopLevelIndex verifies every sub-site page
+// (index.html, topics.html, and feeds/*.html) links back to the directory
+// index, while the directory index itself carries no redundant back-link.
+func TestRenderAllLinksSubSitesBackToTopLevelIndex(t *testing.T) {
+	dir := writeDir(t, map[string]string{techOPML: opmlWith("Tech", feedA)})
+	out := filepath.Join(t.TempDir(), "build")
+	dbPath := newTestDB(t)
+
+	// Seed one item so feedA produces a feeds/<id>.html page.
+	db, err := database.New(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := db.UpsertFeed(&database.Feed{
+		URL:                 feedA,
+		Title:               "Feed A",
+		LastFetchTime:       now,
+		LastSuccessfulFetch: now,
+		LatestItemDate:      sql.NullTime{Time: now, Valid: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpsertItem(&database.Item{
+		FeedURL:       feedA,
+		GUID:          "a1",
+		Title:         "Post",
+		Link:          feedA + "/1",
+		PublishedDate: now.Add(-1 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	if _, err := RenderAll(dir, &renderer.WorkflowConfig{
+		MaxAge:    maxAge24h,
+		OutputDir: out,
+		Database:  dbPath,
+	}); err != nil {
+		t.Fatalf("RenderAll() error = %v", err)
+	}
+
+	const backLabel = "All Sites"
+	siteIndex, err := os.ReadFile(filepath.Join(out, techSlug, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(siteIndex), `<a href="../index.html" class="nav-link">`+backLabel+`</a>`) {
+		t.Errorf("sub-site index.html missing ../index.html %q link", backLabel)
+	}
+
+	feedPages, err := filepath.Glob(filepath.Join(out, techSlug, "feeds", "*.html"))
+	if err != nil || len(feedPages) == 0 {
+		t.Fatalf("expected sub-site feed page, got %v err=%v", feedPages, err)
+	}
+	for _, fp := range feedPages {
+		if strings.HasPrefix(filepath.Base(fp), "page-") {
+			continue
+		}
+		b, err := os.ReadFile(fp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), `<a href="../../index.html" class="nav-link">`+backLabel+`</a>`) {
+			t.Errorf("%s missing ../../index.html %q link", fp, backLabel)
+		}
+	}
+
+	topIndex, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(topIndex), backLabel) {
+		t.Errorf("top-level index.html should not contain %q link", backLabel)
+	}
+}

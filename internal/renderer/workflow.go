@@ -21,6 +21,7 @@ import (
 // WorkflowConfig holds all configuration for rendering operations.
 type WorkflowConfig struct {
 	MaxAge          string
+	MaxFeedAge      string // Hard cutoff on a feed's newest item age (empty or "0" = disabled)
 	Start           string
 	End             string
 	MinItemsPerFeed int // Minimum items to show per feed (0 = no minimum, use timespan only)
@@ -47,8 +48,10 @@ type WorkflowConfig struct {
 	// mode sets this from the title it already resolved for the index page,
 	// so both modes share one fallback chain instead of computing their own.
 	SiteTitle string
-	Database  string
-	Clean     bool
+	// HasSiteIndex adds a back-link to the top-level multi-site index in page headers.
+	HasSiteIndex bool
+	Database     string
+	Clean        bool
 	// MigrationProgress reports any migration this run triggers. The renderer
 	// opens its own connection, so without it "render" is the one user-facing
 	// command that would still migrate in silence. nil is silent, which is
@@ -146,6 +149,11 @@ func ExecuteWorkflow(config *WorkflowConfig) (*Result, error) {
 		return nil, err
 	}
 
+	feeds, items, err = applyMaxFeedAge(config, feeds, items, endTime)
+	if err != nil {
+		return nil, err
+	}
+
 	if len(feeds) == 0 && !config.Quiet {
 		logrus.Info("No feeds found matching criteria")
 	}
@@ -161,9 +169,10 @@ func ExecuteWorkflow(config *WorkflowConfig) (*Result, error) {
 	// Generate site. FormatTimeWindow is called once here rather than three
 	// times inside generateSite, which is what the chrome struct buys.
 	chrome := SiteChrome{
-		SiteTitle:   resolveSiteTitle(config.SiteTitle, listTitle),
-		TimeWindow:  FormatTimeWindow(startTime, endTime, config.MaxAge),
-		GeneratedAt: endTime,
+		SiteTitle:    resolveSiteTitle(config.SiteTitle, listTitle),
+		TimeWindow:   FormatTimeWindow(startTime, endTime, config.MaxAge),
+		GeneratedAt:  endTime,
+		HasSiteIndex: config.HasSiteIndex,
 	}
 	if err := generateSite(config, feeds, items, chrome, feedURLs); err != nil {
 		return nil, err
@@ -240,6 +249,59 @@ func applyMaxItemsPerFeed(config *WorkflowConfig, items map[string][]database.It
 		logrus.Infof("Limited to maximum %d items per feed", config.MaxItemsPerFeed)
 	}
 	return limited
+}
+
+// parseMaxFeedAge parses MaxFeedAge ("", "0" -> 0, else a duration like "180d").
+func parseMaxFeedAge(raw string) (time.Duration, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "0" {
+		return 0, nil
+	}
+	d, err := database.ParseDuration(raw)
+	if err != nil {
+		return 0, err
+	}
+	if d < 0 {
+		return 0, fmt.Errorf("max-feed-age must be non-negative: %s", raw)
+	}
+	return d, nil
+}
+
+// applyMaxFeedAge drops feeds whose newest item is older than config.MaxFeedAge,
+// preventing dormant feeds from surfacing old items via MinItemsPerFeed.
+func applyMaxFeedAge(
+	config *WorkflowConfig, feeds []database.Feed, items map[string][]database.Item, endTime time.Time,
+) ([]database.Feed, map[string][]database.Item, error) {
+	maxFeedAge, err := parseMaxFeedAge(config.MaxFeedAge)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid max-feed-age: %w", err)
+	}
+	if maxFeedAge <= 0 {
+		return feeds, items, nil
+	}
+
+	kept, filteredItems, dropped := filterStaleFeeds(feeds, items, endTime.Add(-maxFeedAge))
+	if dropped > 0 && !config.Quiet {
+		logrus.Infof("Filtered out %d stale feed(s) older than %s", dropped, config.MaxFeedAge)
+	}
+	return kept, filteredItems, nil
+}
+
+func filterStaleFeeds(
+	feeds []database.Feed, items map[string][]database.Item, cutoff time.Time,
+) (kept []database.Feed, filteredItems map[string][]database.Item, dropped int) {
+	kept = make([]database.Feed, 0, len(feeds))
+	filteredItems = make(map[string][]database.Item, len(feeds))
+	for i := range feeds {
+		newest := newestItemDate(items[feeds[i].URL])
+		if newest.IsZero() || newest.Before(cutoff) {
+			dropped++
+			continue
+		}
+		kept = append(kept, feeds[i])
+		filteredItems[feeds[i].URL] = items[feeds[i].URL]
+	}
+	return kept, filteredItems, dropped
 }
 
 // orderFeeds applies the configured feed ordering. Recency mode returns the

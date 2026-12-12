@@ -203,6 +203,8 @@ func renderOneSite(site *Site, base *renderer.WorkflowConfig) SiteResult {
 	// Suppress this site's own progress narration; RenderAll logs one summary
 	// line for the whole run instead of each site printing its own.
 	cfg.Quiet = true
+	// Link sub-site headers back to the multi-site directory index.
+	cfg.HasSiteIndex = true
 
 	logrus.Infof("Rendering site %q from %s", site.Title, site.Path)
 
