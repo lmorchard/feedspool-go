@@ -245,28 +245,36 @@ footer {
    Buttons are injected by quick-save.js only when the reader has configured a
    reachable Linkding. An unconfigured page has no .quick-save elements at all,
    so these rules are inert and the page looks exactly as it did before the
-   feature existed. */
+   feature existed.
+
+   The button is a compact glyph: the visible text is one character, while the
+   accessible name comes from aria-label/title ("+ Watch Later" / "+ Read
+   Later"). That keeps a card's footer uncluttered and still passes a screen
+   reader. */
 .quick-save {
     flex-shrink: 0;
-    align-self: center;
-    margin-left: 0.5rem;
-    padding: 0.25rem 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
     font: inherit;
-    font-size: 0.8rem;
-    font-weight: 500;
-    line-height: 1.4;
-    color: var(--text-secondary);
-    background: var(--bg-tertiary);
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text-tertiary);
+    background: transparent;
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: 50%;
     cursor: pointer;
-    white-space: nowrap;
     transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .quick-save:hover {
     color: var(--link-color);
     border-color: var(--link-color);
+    background: var(--bg-tertiary);
 }
 
 .quick-save:focus-visible {
@@ -289,6 +297,46 @@ footer {
     color: #fff;
     background: #b3261e;
     border-color: transparent;
+}
+
+/* List view: share the timestamp's row. The date is the first row of the
+   summary (align-items: flex-start), so top-align rather than bottom-align --
+   bottom would strand the button next to a tall thumbnail, far from the date. */
+.view-list .quick-save {
+    align-self: flex-start;
+    margin-top: 0.05rem;
+}
+
+/* Card view: bottom-left corner of the card, on the timestamp row. The summary
+   is already position: relative in this mode. The date's left padding grows to
+   leave room so the two never overlap. */
+.view-card .item-summary {
+    position: relative;
+}
+
+.view-card .quick-save {
+    position: absolute;
+    left: 0.75rem;
+    bottom: 1.15rem;
+    z-index: 3;
+}
+
+.view-card .item-date {
+    padding-left: 2.75rem;
+}
+
+@media (max-width: 768px) {
+    .view-card .quick-save {
+        left: 0.625rem;
+        bottom: 0.85rem;
+        width: 1.75rem;
+        height: 1.75rem;
+        font-size: 1rem;
+    }
+
+    .view-card .item-date {
+        padding-left: 2.9rem;
+    }
 }
 
 /* Stacked label + input rows in the Options drawer. */
