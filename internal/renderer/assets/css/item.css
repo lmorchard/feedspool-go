@@ -240,3 +240,79 @@ footer {
     border: 0;
     display: block;
 }
+
+/* --- Quick-save to Linkding ------------------------------------------------
+   Buttons are injected by quick-save.js only when the reader has configured a
+   reachable Linkding. An unconfigured page has no .quick-save elements at all,
+   so these rules are inert and the page looks exactly as it did before the
+   feature existed. */
+.quick-save {
+    flex-shrink: 0;
+    align-self: center;
+    margin-left: 0.5rem;
+    padding: 0.25rem 0.6rem;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text-secondary);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.quick-save:hover {
+    color: var(--link-color);
+    border-color: var(--link-color);
+}
+
+.quick-save:focus-visible {
+    outline: 2px solid var(--link-color);
+    outline-offset: 2px;
+}
+
+.quick-save[data-state="saving"] {
+    cursor: progress;
+    opacity: 0.75;
+}
+
+.quick-save[data-state="saved"] {
+    color: var(--text-accent);
+    background: var(--bg-accent);
+    border-color: transparent;
+}
+
+.quick-save[data-state="error"] {
+    color: #fff;
+    background: #b3261e;
+    border-color: transparent;
+}
+
+/* Stacked label + input rows in the Options drawer. */
+.option-item-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+}
+
+.option-item-stack input {
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 0.3rem 0.5rem;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    min-width: 0;
+}
+
+.option-hint {
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    font-weight: normal;
+}

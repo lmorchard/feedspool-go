@@ -15,7 +15,7 @@
 {{$vid := youtubeID $item.Link}}
 {{if $vid}}
 {{/* --- YouTube video: click-to-load embed --------------------------------- */}}
-<details class="item item-video">
+<details class="item item-video" data-item-url="{{$item.Link}}" data-item-title="{{$item.Title}}" data-item-kind="video">
     <summary class="item-summary">
         <div class="item-thumbnail video-thumb" data-video-id="{{$vid}}">
             <img src="https://i.ytimg.com/vi/{{$vid}}/mqdefault.jpg" alt="" loading="lazy" class="thumbnail">
@@ -44,7 +44,7 @@
 </details>
 {{else}}
 {{/* --- Generic item: stock rendering (unchanged) -------------------------- */}}
-<details class="item">
+<details class="item" data-item-url="{{$item.Link}}" data-item-title="{{$item.Title}}" data-item-kind="article">
     <summary class="item-summary">
         {{$md := index $metadata $item.Link}}
         {{if and $md $md.ImageURL.Valid}}

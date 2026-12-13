@@ -20,6 +20,7 @@ import './js/feed-navigator.js';
 import './js/topic-navigator.js';
 import './js/time-formatter.js';
 import './js/youtube-player.js';
+import './js/quick-save.js';
 
 // All custom elements are automatically registered when their modules are imported
 // No additional initialization needed - the modules handle their own setup
