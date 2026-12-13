@@ -11,6 +11,14 @@ import (
 	"github.com/lmorchard/feedspool-go/internal/database"
 )
 
+// Asset paths and Options-drawer element ids shared across the renderer tests.
+// goconst flags the repeated literals otherwise.
+const (
+	testAssetQuickSaveJS = "js/quick-save.js"
+	testLinkdingURLID    = `id="linkding-url"`
+	testLinkdingTokID    = `id="linkding-token"`
+)
+
 // newMixedWorkflow seeds one feed with a YouTube item and a plain item, so the
 // feed page exercises both branches of the itemContent partial.
 func newMixedWorkflow(t *testing.T) *WorkflowConfig {
@@ -114,7 +122,7 @@ func TestFeedPageRendersGenericItem(t *testing.T) {
 	}
 	html := string(page)
 
-	if !strings.Contains(html, `<details class="item">`) {
+	if !strings.Contains(html, `data-item-kind="article"`) {
 		t.Errorf("feed page missing the generic item branch")
 	}
 	if !strings.Contains(html, "content-isolation-iframe") {
@@ -177,9 +185,14 @@ func TestSharedAssetsIncludeYouTubePlayerAndLightboxWiring(t *testing.T) {
 	}{
 		{itemCSS, "aspect-ratio: 16 / 9"},
 		{itemCSS, ".youtube-player"},
+		{itemCSS, ".quick-save"},
 		{"js/youtube-player.js", activateFn},
 		{"js/lightbox-overlay.js", activateFn},
-		{"index.js", "./js/youtube-player.js"},
+		{testAssetQuickSaveJS, "watch-later"},
+		{testAssetQuickSaveJS, "read-later"},
+		{testAssetQuickSaveJS, "/api/bookmarks/"},
+		{testAssetIndexJS, "./js/youtube-player.js"},
+		{testAssetIndexJS, "./js/quick-save.js"},
 	}
 	for _, c := range checks {
 		b, err := os.ReadFile(filepath.Join(cfg.OutputDir, c.rel))
@@ -188,6 +201,57 @@ func TestSharedAssetsIncludeYouTubePlayerAndLightboxWiring(t *testing.T) {
 		}
 		if !strings.Contains(string(b), c.want) {
 			t.Errorf("%s missing %q", c.rel, c.want)
+		}
+	}
+}
+
+// TestQuickSaveMarkup verifies every item carries the data attributes the
+// quick-save script reads, and that the Options drawer exposes the Linkding
+// configuration inputs on the pages that have one.
+func TestQuickSaveMarkup(t *testing.T) {
+	cfg := newMixedWorkflow(t)
+
+	if _, err := ExecuteWorkflow(cfg); err != nil {
+		t.Fatalf("ExecuteWorkflow() error = %v", err)
+	}
+
+	page, err := os.ReadFile(feedPagePath(t, cfg.OutputDir))
+	if err != nil {
+		t.Fatalf("failed to read feed page: %v", err)
+	}
+	html := string(page)
+
+	want := []string{
+		// Video item: link, title, and kind for the tag decision.
+		`data-item-url="` + testVideoWatchURL + `"`,
+		`data-item-kind="video"`,
+		// Article item: same contract, different kind.
+		`data-item-url="https://example.com/post1"`,
+		`data-item-kind="article"`,
+		// Options drawer inputs.
+		testLinkdingURLID,
+		testLinkdingTokID,
+	}
+	for _, w := range want {
+		if !strings.Contains(html, w) {
+			t.Errorf("feed page missing %q", w)
+		}
+	}
+
+	// No button markup is emitted by the server; the script injects it only
+	// when Linkding is configured and reachable.
+	if strings.Contains(html, `class="quick-save"`) {
+		t.Error("server rendered a quick-save button; it must be client-injected only")
+	}
+
+	// The index page also carries the Options drawer inputs.
+	idx, err := os.ReadFile(filepath.Join(cfg.OutputDir, "index.html"))
+	if err != nil {
+		t.Fatalf("failed to read index.html: %v", err)
+	}
+	for _, w := range []string{testLinkdingURLID, testLinkdingTokID} {
+		if !strings.Contains(string(idx), w) {
+			t.Errorf("index.html missing %q", w)
 		}
 	}
 }
