@@ -36,6 +36,15 @@ const LABELS = {
     article: '+ Read Later',
 };
 
+// Compact glyphs for the button itself; the accessible name lives in
+// LABELS (applied as aria-label and title), so the visible text can stay tiny.
+const GLYPHS = {
+    idle: '+',
+    saving: '…',
+    saved: '✓',
+    error: '✗',
+};
+
 /** Read the configured Linkding base URL, trimmed of trailing slashes. */
 function configuredUrl() {
     return (localStorage.getItem(STORAGE_URL) || '').trim().replace(/\/+$/, '');
@@ -118,6 +127,8 @@ async function saveBookmark(url, title, tag) {
 function setButtonState(button, state, label) {
     button.dataset.state = state;
     button.textContent = label;
+    // The idle glyph is decorative; the accessible name carries the meaning.
+    button.setAttribute('aria-label', button.dataset.ariaLabel || label);
 }
 
 /** Build the save button for one item. */
@@ -131,8 +142,9 @@ function buildSaveButton(details) {
     button.type = 'button';
     button.className = 'quick-save';
     button.dataset.tag = tag;
+    button.dataset.ariaLabel = LABELS[kind];
     button.title = `Save to Linkding with tag "${tag}"`;
-    setButtonState(button, 'idle', LABELS[kind]);
+    setButtonState(button, 'idle', GLYPHS.idle);
 
     button.addEventListener('click', async (event) => {
         // The button lives inside <summary>; stop the click from toggling the
@@ -144,24 +156,24 @@ function buildSaveButton(details) {
             return;
         }
 
-        setButtonState(button, 'saving', 'Saving…');
+        setButtonState(button, 'saving', GLYPHS.saving);
         try {
             await saveBookmark(itemUrl, itemTitle, tag);
-            setButtonState(button, 'saved', '✓ Queued');
+            setButtonState(button, 'saved', GLYPHS.saved);
             // Allow a deliberate re-save (e.g. after removing the tag) without
             // making an accidental double-click likely.
             setTimeout(() => {
                 if (button.dataset.state === 'saved') {
-                    setButtonState(button, 'idle', LABELS[kind]);
+                    setButtonState(button, 'idle', GLYPHS.idle);
                 }
             }, 4000);
         } catch (err) {
             // A failed save is worth telling the reader about; it is an action
             // they took, not ambient noise.
-            setButtonState(button, 'error', '✗ Failed');
+            setButtonState(button, 'error', GLYPHS.error);
             setTimeout(() => {
                 if (button.dataset.state === 'error') {
-                    setButtonState(button, 'idle', LABELS[kind]);
+                    setButtonState(button, 'idle', GLYPHS.idle);
                 }
             }, 4000);
         }
