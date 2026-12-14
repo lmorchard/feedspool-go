@@ -247,28 +247,44 @@ footer {
    so these rules are inert and the page looks exactly as it did before the
    feature existed.
 
-   The button is a compact glyph: the visible text is one character, while the
-   accessible name comes from aria-label/title ("+ Watch Later" / "+ Read
-   Later"). That keeps a card's footer uncluttered and still passes a screen
-   reader. */
+   The date lives in .item-meta so the button has a flex sibling to align
+   against. align-items: baseline is the important part: it puts the two text
+   baselines on one line, which is what reads as aligned. Aligning box bottoms
+   instead leaves the button's glyph sitting visibly high, because its border
+   and padding extend below its text. */
+
+.item-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
 .quick-save {
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    padding: 0;
+    gap: 0.35rem;
+    height: 1.9rem;
+    padding: 0 0.7rem;
     font: inherit;
-    font-size: 0.9rem;
-    font-weight: 700;
+    font-size: 0.78rem;
+    font-weight: 600;
     line-height: 1;
     color: var(--text-tertiary);
     background: transparent;
     border: 1px solid var(--border-color);
-    border-radius: 50%;
+    border-radius: 999px;
     cursor: pointer;
     transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+/* The glyph is decorative; the label carries the visible meaning and the
+   aria-label carries the full phrasing ("+ Watch Later" / "+ Read Later"). */
+.quick-save-glyph {
+    font-size: 0.9rem;
 }
 
 .quick-save:hover {
@@ -299,44 +315,40 @@ footer {
     border-color: transparent;
 }
 
-/* List view: share the timestamp's row. The date is the first row of the
-   summary (align-items: flex-start), so top-align rather than bottom-align --
-   bottom would strand the button next to a tall thumbnail, far from the date. */
-.view-list .quick-save {
-    align-self: flex-start;
+/* List view: the meta row sits after the title, at the summary's far right,
+   because .item-meta carries margin-left: auto. Date then button, matching the
+   order this view has always used. The summary is align-items: flex-start, so
+   the row top-aligns with the title rather than centering against a tall
+   thumbnail. */
+.view-list .item-meta {
     margin-top: 0.05rem;
 }
 
-/* Card view: bottom-left corner of the card, on the timestamp row. The summary
-   is already position: relative in this mode. The date's left padding grows to
-   leave room so the two never overlap. */
+/* Card view: the meta row spans the card's width and pins to its bottom. The
+   button sits at the left edge and the date at the right, so the date keeps its
+   natural inset instead of being pushed aside by an absolutely positioned
+   button. order: -1 reverses the pair, which is what this view has always done
+   -- the DOM stays date-then-button for both views. */
 .view-card .item-summary {
     position: relative;
 }
 
+.view-card .item-meta {
+    margin-top: auto;
+    margin-left: 0;
+    width: 100%;
+    padding: 0.75rem 1rem 0.75rem 0.75rem;
+}
+
 .view-card .quick-save {
-    position: absolute;
-    left: 0.75rem;
-    bottom: 1.15rem;
-    z-index: 3;
+    order: -1;
 }
 
 .view-card .item-date {
-    padding-left: 2.75rem;
-}
-
-@media (max-width: 768px) {
-    .view-card .quick-save {
-        left: 0.625rem;
-        bottom: 0.85rem;
-        width: 1.75rem;
-        height: 1.75rem;
-        font-size: 1rem;
-    }
-
-    .view-card .item-date {
-        padding-left: 2.9rem;
-    }
+    margin-left: auto;
+    padding: 0;
+    color: var(--text-tertiary);
+    font-weight: 500;
 }
 
 /* Stacked label + input rows in the Options drawer. */

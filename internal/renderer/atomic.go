@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/sirupsen/logrus"
 )
 
 // AtomicSwap moves originalDir to oldDir, then renderDir to originalDir, and removes oldDir.
@@ -42,6 +44,31 @@ func PrepareStagingDir(originalDir string) (string, error) {
 		return "", fmt.Errorf("failed to create staging directory: %w", err)
 	}
 	return renderDir, nil
+}
+
+// CleanStaleStagingDirs removes staging directories left behind by a render
+// that died without cleaning up (SIGKILL, OOM, container stop).
+//
+// The caller must hold the render lock for outputDir: that is what makes the
+// sweep safe, because no other feedspool render can be using a staging
+// directory under this output. Before staging directories were unique per run
+// a leftover was overwritten by the next render; now each leak persists, so
+// they need sweeping.
+func CleanStaleStagingDirs(outputDir string) error {
+	parent := filepath.Dir(outputDir)
+	pattern := filepath.Join(parent, filepath.Base(outputDir)+".new-*")
+
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return fmt.Errorf("failed to list stale staging directories: %w", err)
+	}
+	for _, dir := range matches {
+		if err := os.RemoveAll(dir); err != nil {
+			return fmt.Errorf("failed to remove stale staging directory %s: %w", dir, err)
+		}
+		logrus.Infof("Removed stale staging directory: %s", dir)
+	}
+	return nil
 }
 
 // SetupStagingDir prepares a temporary staging directory if clean is requested.

@@ -29,7 +29,9 @@
             </span>
             <div class="item-excerpt">YouTube video · {{$item.EffectiveDate.Format "Jan 2, 2006"}}</div>
         </div>
-        <time class="item-date" datetime="{{$item.EffectiveDate.Format "2006-01-02T15:04:05Z07:00"}}">{{$item.EffectiveDate.Format "Jan 2, 2006 15:04 UTC"}}</time>
+        <div class="item-meta">
+            <time class="item-date" datetime="{{$item.EffectiveDate.Format "2006-01-02T15:04:05Z07:00"}}">{{$item.EffectiveDate.Format "Jan 2, 2006 15:04 UTC"}}</time>
+        </div>
     </summary>
     <div class="item-content video-embed">
         {{/* No src until opened — data-src is promoted to src by the inline
@@ -78,7 +80,9 @@
                 {{end}}
             </div>
         </div>
-        <time class="item-date" datetime="{{$item.EffectiveDate.Format "2006-01-02T15:04:05Z07:00"}}">{{$item.EffectiveDate.Format "Jan 2, 2006 15:04 UTC"}}</time>
+        <div class="item-meta">
+            <time class="item-date" datetime="{{$item.EffectiveDate.Format "2006-01-02T15:04:05Z07:00"}}">{{$item.EffectiveDate.Format "Jan 2, 2006 15:04 UTC"}}</time>
+        </div>
     </summary>
     <div class="item-content">
         {{if $item.Content}}

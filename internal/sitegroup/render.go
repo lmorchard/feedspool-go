@@ -109,6 +109,46 @@ func (s *RenderSummary) HasFailures() bool {
 	return false
 }
 
+// stageDirectorySet takes the render lock, sweeps stale staging debris, and
+// points base.OutputDir at a fresh staging directory.
+//
+// It returns the original output directory (for the swap at the end) and a
+// cleanup that reverses all three. Extracted from RenderAll to keep that
+// function within the complexity budget.
+func stageDirectorySet(base *renderer.WorkflowConfig) (originalOutputDir string, cleanup func(), err error) {
+	originalOutputDir = base.OutputDir
+
+	// One render per output directory at a time. Cron running `build` while an
+	// operator runs `render` is the realistic collision, and without the lock
+	// the two interleave and each can publish a partial tree (#99).
+	release, err := renderer.AcquireRenderLock(originalOutputDir)
+	if err != nil {
+		return "", nil, err
+	}
+
+	// With the lock held, any staging directory under this output is debris
+	// from a killed run. Sweep before creating a fresh one (#101).
+	if err := renderer.CleanStaleStagingDirs(originalOutputDir); err != nil {
+		release()
+		return "", nil, err
+	}
+
+	renderDir, stagingCleanup, err := renderer.SetupStagingDir(base.Clean, originalOutputDir)
+	if err != nil {
+		release()
+		return "", nil, err
+	}
+
+	base.OutputDir = renderDir
+
+	cleanup = func() {
+		base.OutputDir = originalOutputDir
+		stagingCleanup()
+		release()
+	}
+	return originalOutputDir, cleanup, nil
+}
+
 // RenderAll renders one site per discovered feed list into a subdirectory of
 // base.OutputDir, prunes directories for lists that disappeared, and writes the
 // top-level index page.
@@ -143,24 +183,11 @@ func RenderAll(dir string, base *renderer.WorkflowConfig) (*RenderSummary, error
 		logrus.Warnf("Skipping feed list %s: %v", s.Path, s.Err)
 	}
 
-	originalOutputDir := base.OutputDir
-
-	// One render per output directory at a time. Cron running `build` while an
-	// operator runs `render` is the realistic collision, and without the lock
-	// the two interleave and each can publish a partial tree (#99).
-	release, err := renderer.AcquireRenderLock(originalOutputDir)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-
-	renderDir, cleanup, err := renderer.SetupStagingDir(base.Clean, originalOutputDir)
+	originalOutputDir, cleanup, err := stageDirectorySet(base)
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup()
-	base.OutputDir = renderDir
-	defer func() { base.OutputDir = originalOutputDir }()
 
 	summary := &RenderSummary{
 		Sites:   make([]SiteResult, 0, len(sites)),
@@ -201,7 +228,7 @@ func RenderAll(dir string, base *renderer.WorkflowConfig) (*RenderSummary, error
 			logrus.Errorf(
 				"Not publishing: %d site(s) failed to render; leaving the previous build in place",
 				failedSiteCount(summary))
-		} else if err := renderer.AtomicSwap(renderDir, originalOutputDir); err != nil {
+		} else if err := renderer.AtomicSwap(base.OutputDir, originalOutputDir); err != nil {
 			return nil, err
 		}
 	}

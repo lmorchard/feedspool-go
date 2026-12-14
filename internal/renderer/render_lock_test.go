@@ -41,6 +41,46 @@ func TestPrepareStagingDirIsUniquePerCall(t *testing.T) {
 	}
 }
 
+// TestCleanStaleStagingDirsRemovesLeakedDirs covers #101: a render killed
+// without cleanup (SIGKILL) leaves its unique staging directory behind, and
+// nothing else would ever remove it.
+func TestCleanStaleStagingDirsRemovesLeakedDirs(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "build")
+
+	leaked, err := PrepareStagingDir(out)
+	if err != nil {
+		t.Fatalf("PrepareStagingDir: %v", err)
+	}
+	// A file inside, to prove the whole tree goes.
+	if err := os.WriteFile(filepath.Join(leaked, "index.html"), []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// An unrelated directory that must survive: a different output's staging,
+	// and the output directory itself.
+	other, err := PrepareStagingDir(filepath.Join(filepath.Dir(out), "other"))
+	if err != nil {
+		t.Fatalf("PrepareStagingDir(other): %v", err)
+	}
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := CleanStaleStagingDirs(out); err != nil {
+		t.Fatalf("CleanStaleStagingDirs: %v", err)
+	}
+
+	if _, err := os.Stat(leaked); !os.IsNotExist(err) {
+		t.Errorf("leaked staging dir %q still present (err=%v)", leaked, err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("unrelated staging dir %q was removed: %v", other, err)
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Errorf("output dir %q was removed: %v", out, err)
+	}
+}
+
 // TestRenderLockIsExclusive verifies the second concurrent render is refused
 // rather than interleaving with the first.
 func TestRenderLockIsExclusive(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -242,6 +243,22 @@ func TestQuickSaveMarkup(t *testing.T) {
 	// when Linkding is configured and reachable.
 	if strings.Contains(html, `class="quick-save"`) {
 		t.Error("server rendered a quick-save button; it must be client-injected only")
+	}
+
+	// Every item wraps its date in .item-meta, which is the flex row the button
+	// is appended to and the reason the two can be baseline-aligned at all.
+	// Without it the button falls back to the summary and the alignment rules
+	// have nothing to act on.
+	if n := strings.Count(html, `class="item-meta"`); n < 2 {
+		t.Errorf("feed page has %d .item-meta rows, want one per item (>= 2)", n)
+	}
+	if strings.Contains(html, `<time class="item-date"`) {
+		// Guard the shape, not just the count: a bare <time> child of <summary>
+		// means a template branch lost its wrapper.
+		bare := regexp.MustCompile(`</div>\s*<time class="item-date"`)
+		if bare.MatchString(html) {
+			t.Error("an item still has a bare <time class=\"item-date\"> outside .item-meta")
+		}
 	}
 
 	// The index page also carries the Options drawer inputs.
