@@ -344,11 +344,13 @@ footer {
     order: -1;
 }
 
+/* Only the alignment lives here, because it is what this file is for. Color,
+   size, and padding for the card date belong to view-modes.css, which loads
+   after this file and would silently win a specificity tie. Putting a value
+   here that view-modes.css also sets is how the date's bottom padding got
+   missed once already. */
 .view-card .item-date {
     margin-left: auto;
-    padding: 0;
-    color: var(--text-tertiary);
-    font-weight: 500;
 }
 
 /* Stacked label + input rows in the Options drawer. */
