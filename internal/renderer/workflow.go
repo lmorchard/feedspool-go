@@ -119,6 +119,14 @@ func stageRender(config *WorkflowConfig) (renderDir, originalOutputDir string, c
 		return "", "", nil, err
 	}
 
+	// Holding the lock means no other render can own a staging directory here,
+	// so anything left is debris from a run that was killed. Sweep it before
+	// creating a fresh one (#101).
+	if err := CleanStaleStagingDirs(originalOutputDir); err != nil {
+		release()
+		return "", "", nil, err
+	}
+
 	renderDir, stagingCleanup, err := SetupStagingDir(config.Clean, originalOutputDir)
 	if err != nil {
 		release()
