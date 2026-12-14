@@ -197,10 +197,14 @@
     overflow-wrap: break-word;
 }
 
-/* Time pinned to bottom */
+/* Time pinned to bottom.
+   Padding lives on the row (.view-card .item-meta in item.css), not here, so
+   the date and the quick-save button share one inset. A bottom padding here
+   would offset the date inside the baseline-aligned flex row while the button
+   stayed put, pulling the two text baselines apart. */
 .view-card .item-date {
-    margin-top: auto;
-    padding: 0.75rem 1rem 0.75rem 0.75rem; /* Extra padding on right */
+    margin-top: 0;
+    padding: 0;
     font-size: 0.8rem;
     color: var(--text-tertiary);
     font-weight: 500;
@@ -323,7 +327,7 @@
     }
     
     .view-card .item-date {
-        padding: 0.625rem 0.875rem 0.625rem 0.625rem;
+        padding: 0;
     }
 }
 
