@@ -36,8 +36,14 @@ const LABELS = {
     article: '+ Read Later',
 };
 
-// Compact glyphs for the button itself; the accessible name lives in
-// LABELS (applied as aria-label and title), so the visible text can stay tiny.
+// Visible text on the pill. One word for both kinds: it reads correctly for
+// "read later" and "watch later" alike, and two words made the pill wide
+// enough to crowd the date. The full phrasing stays in LABELS, applied as
+// aria-label and title, so nothing is lost to a screen reader or a tooltip.
+const BUTTON_TEXT = 'Later';
+
+// Compact glyphs for the button's state indicator; the accessible name lives in
+// LABELS (applied as aria-label and title).
 const GLYPHS = {
     idle: '+',
     saving: '…',
@@ -124,11 +130,24 @@ async function saveBookmark(url, title, tag) {
     return response.json();
 }
 
-function setButtonState(button, state, label) {
+/**
+ * Paint the state glyph.
+ *
+ * The glyph is its own span so the visible "Later" text survives every state
+ * change. Rewriting button.textContent (as this did before the button gained a
+ * label) would have erased the label on the first save.
+ */
+function setButtonState(button, state, glyph) {
     button.dataset.state = state;
-    button.textContent = label;
-    // The idle glyph is decorative; the accessible name carries the meaning.
-    button.setAttribute('aria-label', button.dataset.ariaLabel || label);
+    const glyphEl = button.querySelector('.quick-save-glyph');
+    if (glyphEl) {
+        glyphEl.textContent = glyph;
+    } else {
+        button.textContent = glyph;
+    }
+    // The accessible name is the full phrasing and does not change with state,
+    // so a reader's label never turns into an ellipsis or a checkmark.
+    button.setAttribute('aria-label', button.dataset.ariaLabel || BUTTON_TEXT);
 }
 
 /** Build the save button for one item. */
@@ -144,6 +163,15 @@ function buildSaveButton(details) {
     button.dataset.tag = tag;
     button.dataset.ariaLabel = LABELS[kind];
     button.title = `Save to Linkding with tag "${tag}"`;
+
+    const glyphEl = document.createElement('span');
+    glyphEl.className = 'quick-save-glyph';
+    glyphEl.setAttribute('aria-hidden', 'true');
+    const labelEl = document.createElement('span');
+    labelEl.className = 'quick-save-label';
+    labelEl.textContent = BUTTON_TEXT;
+    button.append(glyphEl, labelEl);
+
     setButtonState(button, 'idle', GLYPHS.idle);
 
     button.addEventListener('click', async (event) => {
@@ -185,11 +213,15 @@ function buildSaveButton(details) {
 function addButtonsToDocument() {
     document.querySelectorAll('details.item[data-item-url]').forEach((details) => {
         if (!details.dataset.itemUrl) return;
-        if (details.querySelector(':scope > summary > .quick-save')) return;
+        if (details.querySelector(':scope > summary > .item-meta > .quick-save')) return;
 
         const summary = details.querySelector(':scope > summary');
         if (!summary) return;
-        summary.appendChild(buildSaveButton(details));
+        // The button belongs in the meta row, beside the date. With no meta row
+        // (an older custom template) fall back to the summary so the feature
+        // still works rather than silently vanishing.
+        const meta = summary.querySelector(':scope > .item-meta');
+        (meta || summary).appendChild(buildSaveButton(details));
     });
 }
 
