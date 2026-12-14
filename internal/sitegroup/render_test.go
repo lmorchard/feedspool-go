@@ -1,6 +1,7 @@
 package sitegroup
 
 import (
+	"bytes"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -490,6 +491,63 @@ func TestRenderAllReportsPerSiteFailuresAndKeepsStaleIndexLinks(t *testing.T) {
 	}
 	if strings.Contains(index, `href="`+comicsSlug+`/"`) {
 		t.Errorf("index.html links %s, which never built successfully", comicsSlug)
+	}
+}
+
+// TestRenderAllDoesNotPublishPartialSiteWithClean is the damage regression for
+// #99: with --clean, a run where some sites failed must leave the previously
+// published tree alone rather than swapping in a tree missing those sites.
+func TestRenderAllDoesNotPublishPartialSiteWithClean(t *testing.T) {
+	dir := writeDir(t, map[string]string{techOPML: opmlWith("Tech", feedA)})
+	out := filepath.Join(t.TempDir(), "build")
+
+	// First pass publishes a complete site.
+	if _, err := RenderAll(dir, &renderer.WorkflowConfig{
+		MaxAge:    maxAge24h,
+		OutputDir: out,
+		Database:  newTestDB(t),
+		Clean:     true,
+	}); err != nil {
+		t.Fatalf("first RenderAll() error = %v", err)
+	}
+	published, err := os.ReadFile(filepath.Join(out, techSlug, "index.html"))
+	if err != nil {
+		t.Fatalf("first pass did not publish %s: %v", techSlug, err)
+	}
+
+	// Second pass: every site fails (uninitialized database) with Clean on.
+	badDB := filepath.Join(t.TempDir(), "uninitialized.db")
+	summary, err := RenderAll(dir, &renderer.WorkflowConfig{
+		MaxAge:    maxAge24h,
+		OutputDir: out,
+		Database:  badDB,
+		Clean:     true,
+	})
+	if err != nil {
+		t.Fatalf("second RenderAll() error = %v, want nil", err)
+	}
+	if !summary.HasFailures() {
+		t.Fatal("HasFailures() = false, want true")
+	}
+
+	// The previously published site must still be live and unchanged.
+	after, err := os.ReadFile(filepath.Join(out, techSlug, "index.html"))
+	if err != nil {
+		t.Fatalf("published site was replaced by a partial build: %v", err)
+	}
+	if !bytes.Equal(after, published) {
+		t.Error("published site changed despite a failed render pass")
+	}
+
+	// And no staging leftovers.
+	entries, err := os.ReadDir(filepath.Dir(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), filepath.Base(out)+".new-") {
+			t.Errorf("staging directory left behind: %s", e.Name())
+		}
 	}
 }
 

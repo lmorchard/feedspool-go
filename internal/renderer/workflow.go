@@ -101,17 +101,47 @@ func (c *WorkflowConfig) activityParams() ActivityParams {
 	return params
 }
 
+// stageRender prepares an isolated output directory for one render and takes
+// the per-output lock.
+//
+// It returns the directory to render into, a cleanup that runs on return, and
+// the resolved original directory (needed by the caller to swap into place
+// afterwards). Pulled out of ExecuteWorkflow so the workflow's own body stays
+// within the function-complexity budget.
+func stageRender(config *WorkflowConfig) (renderDir, originalOutputDir string, cleanup func(), err error) {
+	originalOutputDir = config.OutputDir
+
+	// One render per output directory at a time. A second concurrent render
+	// against the same directory would otherwise interleave with this one, and
+	// both could publish a partial tree (#99).
+	release, err := AcquireRenderLock(originalOutputDir)
+	if err != nil {
+		return "", "", nil, err
+	}
+
+	renderDir, stagingCleanup, err := SetupStagingDir(config.Clean, originalOutputDir)
+	if err != nil {
+		release()
+		return "", "", nil, err
+	}
+
+	config.OutputDir = renderDir
+
+	cleanup = func() {
+		stagingCleanup()
+		config.OutputDir = originalOutputDir
+		release()
+	}
+	return renderDir, originalOutputDir, cleanup, nil
+}
+
 // ExecuteWorkflow performs the complete render operation with the given configuration.
 func ExecuteWorkflow(config *WorkflowConfig) (*Result, error) {
-	originalOutputDir := config.OutputDir
-
-	renderDir, cleanup, err := SetupStagingDir(config.Clean, originalOutputDir)
+	renderDir, originalOutputDir, cleanup, err := stageRender(config)
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup()
-	config.OutputDir = renderDir
-	defer func() { config.OutputDir = originalOutputDir }()
 
 	// Setup database
 	db, err := database.New(config.Database)
@@ -180,6 +210,10 @@ func ExecuteWorkflow(config *WorkflowConfig) (*Result, error) {
 
 	result := summarize(feeds, items)
 
+	// Reaching here means the whole render succeeded, so publishing is safe.
+	// A single-site render has no partial-failure mode: any error above
+	// returned before this point. (Directory mode tracks per-site failures and
+	// applies the same rule in sitegroup.RenderAll.)
 	if config.Clean {
 		if err := AtomicSwap(renderDir, originalOutputDir); err != nil {
 			return nil, err

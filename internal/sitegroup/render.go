@@ -144,6 +144,16 @@ func RenderAll(dir string, base *renderer.WorkflowConfig) (*RenderSummary, error
 	}
 
 	originalOutputDir := base.OutputDir
+
+	// One render per output directory at a time. Cron running `build` while an
+	// operator runs `render` is the realistic collision, and without the lock
+	// the two interleave and each can publish a partial tree (#99).
+	release, err := renderer.AcquireRenderLock(originalOutputDir)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	renderDir, cleanup, err := renderer.SetupStagingDir(base.Clean, originalOutputDir)
 	if err != nil {
 		return nil, err
@@ -178,14 +188,38 @@ func RenderAll(dir string, base *renderer.WorkflowConfig) (*RenderSummary, error
 		return nil, err
 	}
 
+	// Publish only a complete run. A per-site failure is deliberately
+	// non-fatal so one bad feed list cannot sink a scheduled publish, but
+	// swapping the tree anyway is worse than publishing nothing: AtomicSwap
+	// would replace the live site with one that is missing a whole subsite,
+	// which is invisible to a reader and to the cron wrapper. Leaving the
+	// previous build in place degrades to "yesterday's site" instead (#99).
+	//
+	// The staging directory is removed by the deferred cleanup either way.
 	if base.Clean {
-		if err := renderer.AtomicSwap(renderDir, originalOutputDir); err != nil {
+		if summary.HasFailures() {
+			logrus.Errorf(
+				"Not publishing: %d site(s) failed to render; leaving the previous build in place",
+				failedSiteCount(summary))
+		} else if err := renderer.AtomicSwap(renderDir, originalOutputDir); err != nil {
 			return nil, err
 		}
 	}
 
 	logrus.Infof("Generated %d site(s) in %s", len(summary.Sites), base.OutputDir)
 	return summary, nil
+}
+
+// failedSiteCount counts sites that failed to render, for the
+// do-not-publish message.
+func failedSiteCount(summary *RenderSummary) int {
+	failed := 0
+	for i := range summary.Sites {
+		if summary.Sites[i].Err != nil {
+			failed++
+		}
+	}
+	return failed
 }
 
 // renderOneSite renders a single site into its own subdirectory. A render
