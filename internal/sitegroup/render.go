@@ -266,6 +266,18 @@ func renderOneSite(site *Site, base *renderer.WorkflowConfig) SiteResult {
 	cfg.Quiet = true
 	// Link sub-site headers back to the multi-site directory index.
 	cfg.HasSiteIndex = true
+	// Apply this site's overrides, if any. An empty override field means
+	// "inherit the global setting", so only non-empty values are copied.
+	if ov, ok := base.SiteOverrides[site.Slug]; ok {
+		if ov.Sort != "" {
+			cfg.Sort = ov.Sort
+		}
+		if ov.MaxFeedAge != "" {
+			cfg.MaxFeedAge = ov.MaxFeedAge
+		}
+		logrus.Infof("Site %q: overrides sort=%q max_feed_age=%q",
+			site.Slug, cfg.Sort, cfg.MaxFeedAge)
+	}
 
 	logrus.Infof("Rendering site %q from %s", site.Title, site.Path)
 

@@ -18,6 +18,34 @@ func getIntWithDefault(key string, defaultValue int) int {
 	return defaultValue
 }
 
+// siteOverrides converts the raw render.sites map into typed overrides.
+//
+// viper hands back map[string]any with mixed value types, so each field is
+// read defensively: a typo or a non-string value yields the zero value (which
+// means "inherit the global setting") rather than failing the whole config
+// load. A bad per-site value should not take down a scheduled build.
+func siteOverrides(raw map[string]any) map[string]SiteOverride {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make(map[string]SiteOverride, len(raw))
+	for slug, value := range raw {
+		block, ok := value.(map[string]any)
+		if !ok {
+			continue
+		}
+		var o SiteOverride
+		if v, ok := block["sort"].(string); ok {
+			o.Sort = v
+		}
+		if v, ok := block["max_feed_age"].(string); ok {
+			o.MaxFeedAge = v
+		}
+		out[slug] = o
+	}
+	return out
+}
+
 // getFloat64WithDefault returns the viper float64 value or default if not set.
 func getFloat64WithDefault(key string, defaultValue float64) float64 {
 	if viper.IsSet(key) {
@@ -130,6 +158,23 @@ type RenderConfig struct {
 	ActivityCeilingDays    float64 `mapstructure:"activity_ceiling_days"`
 	TopicMaxFeedRatio      float32 `mapstructure:"topic_max_feed_ratio"`
 	TopicMinDiversityCount int     `mapstructure:"topic_min_diversity_count"`
+	// Sites holds per-site overrides in directory mode, keyed by site slug (the
+	// feed list's filename base, lowercased and hyphenated).
+	Sites map[string]SiteOverride `mapstructure:"sites"`
+}
+
+// SiteOverride is the per-site block under render.sites.<slug>. Directory mode
+// renders several feed lists from one config, and some settings genuinely want
+// to differ: a YouTube spool reads better reverse-chronological with a short
+// cutoff, while a link feed wants activity ordering over a long window.
+//
+// Empty fields inherit the global setting, so a site states only what differs.
+// This lives in config rather than in the feed list because the OPML is
+// regenerated from Linkding on every sync — a setting written there would be
+// silently clobbered.
+type SiteOverride struct {
+	Sort       string `mapstructure:"sort"`
+	MaxFeedAge string `mapstructure:"max_feed_age"`
 }
 
 type ServeConfig struct {
@@ -262,6 +307,7 @@ func LoadConfig() *Config {
 			ActivityCeilingDays:    getFloat64WithDefault("render.activity_ceiling_days", DefaultActivityCeilingDays),
 			TopicMaxFeedRatio:      float32(getFloat64WithDefault("render.topic_max_feed_ratio", DefaultTopicMaxFeedRatio)),
 			TopicMinDiversityCount: getIntWithDefault("render.topic_min_diversity_count", DefaultTopicMinDiversityCount),
+			Sites:                  siteOverrides(viper.GetStringMap("render.sites")),
 		},
 		Serve: ServeConfig{
 			Port: viper.GetInt("serve.port"),

@@ -29,6 +29,10 @@ type WorkflowConfig struct {
 	// Sort selects how feeds are ordered: SortActivity (default) or
 	// SortRecency. Empty means SortActivity.
 	Sort string
+	// SiteOverrides carries per-site settings keyed by site slug, populated
+	// only in directory mode. An override beats the global field of the same
+	// name for that site; an empty override field inherits the global value.
+	SiteOverrides map[string]configpkg.SiteOverride
 	// ActivityFloorDays and ActivityCeilingDays bound the cadence used by the
 	// activity ratio. Zero means use the package defaults.
 	ActivityFloorDays      float64

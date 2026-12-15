@@ -228,6 +228,7 @@ func buildRenderConfig(cmd *cobra.Command, cfg *config.Config) *renderer.Workflo
 		MaxItemsPerFeed:        cfg.Render.DefaultMaxItemsPerFeed,
 		FeedsPerPage:           cfg.Render.FeedsPerPage,
 		Sort:                   cfg.Render.Sort,
+		SiteOverrides:          cfg.Render.Sites,
 		ActivityFloorDays:      cfg.Render.ActivityFloorDays,
 		ActivityCeilingDays:    cfg.Render.ActivityCeilingDays,
 		TopicMaxFeedRatio:      cfg.Render.TopicMaxFeedRatio,

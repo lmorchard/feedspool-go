@@ -45,6 +45,16 @@ render:
   feeds_per_page: 25                    # Feeds per page for pagination (0 = disable pagination)
   topic_max_feed_ratio: 0.8             # Max ratio of items from one feed before topic is rejected
   topic_min_diversity_count: 2          # Min items in a topic before applying diversity limits
+  sort: "activity"                      # Feed ordering: activity (overdue vs own rhythm) or recency
+  # max_feed_age: "180d"                # Drop feeds whose newest item is older than this
+  # Per-site overrides in directory mode, keyed by site slug (feed list filename
+  # base, lowercased and hyphenated). Empty fields inherit the global setting.
+  # These live here rather than in the OPML because the OPML is regenerated on
+  # every sync, which would silently clobber anything written into it.
+  # sites:
+  #   youtube:
+  #     sort: "recency"
+  #     max_feed_age: "30d"
 
 # Vector embedding settings (for 'embed' command)
 embed:
