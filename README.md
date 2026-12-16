@@ -63,6 +63,7 @@ make build
 ## Documentation
 
 - **[MANUAL.md](MANUAL.md)** — operator's manual: every subcommand and flag, full configuration reference, SQLite data model, SQL and workflow recipes, behavior gotchas, Docker reference. Read this first.
+- **[docs/quick-save.md](docs/quick-save.md)** — the "+ Later" bookmark button: why it needs a CORS proxy in front of Linkding, the origin constraint, per-browser setup, and why a missing button is the normal failure symptom.
 - **[CLAUDE.md](CLAUDE.md)** — development notes for contributors and AI assistants.
 
 ## Quick start
