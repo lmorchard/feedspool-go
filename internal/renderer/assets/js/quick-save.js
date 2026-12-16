@@ -19,7 +19,9 @@
  *     configured URL.
  *
  * The cross-origin call works because a tailnet gateway answers CORS preflight
- * on Linkding's behalf; see lmorchard-homelab docs/apps/tailnet-proxy.md.
+ * on Linkding's behalf; see lmorchard-homelab docs/apps/tailnet-proxy.md and,
+ * for the reader-facing setup (URL, token, origin constraint, silent-failure
+ * diagnosis), this repo's docs/quick-save.md.
  */
 
 const STORAGE_URL = 'feedspool.linkdingUrl';
