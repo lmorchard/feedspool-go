@@ -1,13 +1,12 @@
 package feedsjson
 
 import (
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
-
-	"database/sql"
 
 	"github.com/lmorchard/feedspool-go/internal/database"
 )
@@ -15,8 +14,8 @@ import (
 // Shared test fixtures, hoisted so goconst stays quiet, matching the other
 // packages in this repo.
 const (
-	feedAURL  = "https://a.example/feed"
-	feedBURL  = "https://b.example/feed"
+	feedAURL   = "https://a.example/feed"
+	feedBURL   = "https://b.example/feed"
 	feedATitle = "A Feed"
 )
 
