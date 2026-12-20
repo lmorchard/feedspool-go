@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/lmorchard/feedspool-go/internal/feedlist"
+	"github.com/lmorchard/feedspool-go/internal/feedsjson"
 	"github.com/spf13/cobra"
 )
 
@@ -12,17 +14,26 @@ var (
 	exportFilename string
 )
 
+// exportFormatJSON is the sidecar format. It is a separate name here rather
+// than a feedlist.Format because there is no such format: nothing in feedlist
+// parses it back.
+const exportFormatJSON = "json"
+
 var exportCmd = &cobra.Command{
-	Use:   "export --format [opml|text] [filename]",
+	Use:   "export --format [opml|text|json] [filename]",
 	Short: "Export database feeds to a feed list file",
-	Long: `Export all feeds from the database to a feed list file (OPML or text format).
+	Long: `Export all feeds from the database to a feed list file (OPML, text, or JSON).
 
 For OPML format, includes feed metadata (title, description) when available.
 For text format, creates a simple list of URLs with header comments.
+For JSON format, writes a machine-readable sidecar of per-feed freshness
+(lastPost, lastFetch, errorCount) for other tools to consume. See
+docs/feeds-json.md.
 
 Examples:
   feedspool export --format opml feeds.opml
-  feedspool export --format text feeds.txt`,
+  feedspool export --format text feeds.txt
+  feedspool export --format json feeds.json`,
 	Args: cobra.ExactArgs(1),
 	RunE: runExport,
 }
@@ -37,6 +48,13 @@ func runExport(_ *cobra.Command, args []string) error {
 	exportFilename = args[0]
 	cfg := GetConfig()
 
+	// JSON is a sidecar of freshness, not a feed list: it is written straight to
+	// the destination and shares none of feedlist's machinery. Branch before
+	// touching feedlist so the format stays valid without one.
+	if exportFormat == exportFormatJSON {
+		return runExportJSON(exportFilename)
+	}
+
 	// Validate format
 	var feedFormat feedlist.Format
 	switch exportFormat {
@@ -45,7 +63,7 @@ func runExport(_ *cobra.Command, args []string) error {
 	case string(feedlist.FormatText):
 		feedFormat = feedlist.FormatText
 	default:
-		return fmt.Errorf("unsupported format: %s (must be 'opml' or 'text')", exportFormat)
+		return fmt.Errorf("unsupported format: %s (must be 'opml', 'text', or 'json')", exportFormat)
 	}
 
 	// Connect to database
@@ -87,6 +105,34 @@ func runExport(_ *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("Exported %d feeds to %s (%s format)\n", len(feeds), exportFilename, exportFormat)
+
+	return nil
+}
+
+// runExportJSON writes the freshness sidecar. It opens its own database handle
+// because the caller branches before the feedlist path opens one.
+func runExportJSON(filename string) error {
+	db, err := openDatabase(GetConfig().Database)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	feeds, err := db.GetAllFeeds()
+	if err != nil {
+		return fmt.Errorf("failed to get feeds from database: %w", err)
+	}
+	if len(feeds) == 0 {
+		return fmt.Errorf("no feeds found in database; refusing to write an empty sidecar to %s", filename)
+	}
+
+	doc := feedsjson.Build(feeds, time.Now())
+	if err := feedsjson.Write(filename, doc); err != nil {
+		return err
+	}
+
+	fmt.Printf("Exported %d feeds to %s (%s format, generated %s)\n",
+		doc.FeedCount, filename, exportFormatJSON, doc.GeneratedAt)
 
 	return nil
 }
