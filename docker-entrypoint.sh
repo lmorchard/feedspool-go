@@ -15,6 +15,23 @@ fi
 # CRON_SCHEDULE env var allows customization, defaults to every 30 minutes
 CRON_SCHEDULE="${CRON_SCHEDULE:-*/30 * * * *}"
 echo "Setting up cron job for feed updates (schedule: $CRON_SCHEDULE)..."
+
+# Optional machine-readable freshness sidecar. Unset, the scheduled job is
+# exactly what it was before -- purge and build, nothing else.
+#
+# When set, the export runs after build (so it reports the freshness build just
+# fetched) and the chain still exits with BUILD's status. That matters: build
+# exits non-zero on a partial feed-list fetch failure, and that non-zero exit is
+# how the failure policy surfaces in `docker logs`. Running the export with `;`
+# rather than `&&` keeps it running anyway -- a partial failure should not also
+# leave the sidecar stale -- while restoring the original exit code so the
+# signal is not swallowed.
+CRON_TAIL=""
+if [ -n "$FEEDSPOOL_JSON_SIDECAR" ]; then
+    CRON_TAIL="; rc=\$?; /usr/local/bin/feedspool export --format json \"$FEEDSPOOL_JSON_SIDECAR\"; exit \$rc"
+    echo "Freshness sidecar enabled: $FEEDSPOOL_JSON_SIDECAR"
+fi
+
 # Disable email notifications and redirect output to Docker logs
 cat > /etc/crontabs/root << EOF
 # Disable email notifications
@@ -23,7 +40,7 @@ MAILTO=""
 # 'build' continues on to render even when a feed list partially fails to
 # fetch, then exits non-zero -- so one bad file in feeds.d/ never skips the
 # scheduled publish (see MANUAL.md's failure policy).
-$CRON_SCHEDULE (cd /data && /usr/local/bin/feedspool purge && /usr/local/bin/feedspool build) > /proc/1/fd/1 2> /proc/1/fd/2
+$CRON_SCHEDULE (cd /data && /usr/local/bin/feedspool purge && /usr/local/bin/feedspool build$CRON_TAIL) > /proc/1/fd/1 2> /proc/1/fd/2
 EOF
 
 # Start crond in foreground mode in background to capture PID correctly
