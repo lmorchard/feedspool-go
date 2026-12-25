@@ -91,3 +91,22 @@ header p {
     font-size: 0.9rem;
     margin: 0;
 }
+
+/* On phones the title gets its own row so it stops wrapping word by word. */
+@media (max-width: 700px) {
+    header {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    header h1 {
+        flex: 1 1 100%;
+        font-size: 1.5rem;
+        line-height: 1.25;
+    }
+
+    .site-nav {
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+    }
+}
