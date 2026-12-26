@@ -309,6 +309,8 @@ func TestFetchFeedNotModified(t *testing.T) {
 		Title:         testExistingFeedTitle,
 		ETag:          testETag,
 		LastFetchTime: time.Now(),
+		ErrorCount:    7,
+		LastError:     "connection reset",
 		FeedJSON:      database.JSON(`{"title": "Existing Feed"}`),
 	}
 	err := db.UpsertFeed(existingFeed)
@@ -329,6 +331,17 @@ func TestFetchFeedNotModified(t *testing.T) {
 
 	if result.ItemCount != 0 {
 		t.Errorf("FetchFeed() ItemCount = %v, want 0 for cached response", result.ItemCount)
+	}
+
+	stored, err := db.GetFeed(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ErrorCount != 0 {
+		t.Errorf("ErrorCount = %d, want 0 after a 304", stored.ErrorCount)
+	}
+	if stored.LastError != "" {
+		t.Errorf("LastError = %q, want empty after a 304", stored.LastError)
 	}
 }
 

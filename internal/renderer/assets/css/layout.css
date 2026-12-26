@@ -72,9 +72,12 @@
 /* Mobile responsive adjustments */
 @media (max-width: 768px) {
     .options-menu {
-        right: -1rem;
-        left: -1rem;
-        min-width: auto;
+        right: 0;
+        left: auto;
+        width: min(18rem, calc(100vw - 2rem));
+        min-width: 0;
+        max-height: calc(100vh - 6rem);
+        overflow-y: auto;
     }
 }
 

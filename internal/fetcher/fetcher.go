@@ -459,6 +459,8 @@ func (f *Fetcher) handleCachedFeed(result *FetchResult, existingFeed *database.F
 		now := time.Now().UTC()
 		existingFeed.LastFetchTime = now
 		existingFeed.LastSuccessfulFetch = now
+		existingFeed.ErrorCount = 0
+		existingFeed.LastError = ""
 		if upsertErr := f.db.UpsertFeed(existingFeed); upsertErr != nil {
 			logrus.WithError(upsertErr).Warn("Failed to update feed in database")
 		}
