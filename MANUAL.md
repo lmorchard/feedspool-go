@@ -1839,6 +1839,19 @@ use `sqlite3 feeds.db ".backup feeds.db.bak"` for a hot copy.
 
 ## Behavior Notes and Gotchas
 
+### Quick-save renders no buttons when it cannot reach Linkding
+
+The "+ Later" bookmark pill is opt-in per browser and degrades to nothing: if
+the configured Linkding URL is unset, unreachable, or rejects the token, no
+buttons are rendered and no error is shown. The page is public, so most readers
+have no Linkding and a banner would be noise for them.
+
+Two consequences worth knowing before debugging: the feature requires an HTTPS
+gateway answering CORS preflight in front of Linkding (stock Linkding cannot be
+called cross-origin at all), and the buttons only work on the origin that
+gateway allows. A passing `curl` proves neither, because curl does not enforce
+CORS. See [docs/quick-save.md](docs/quick-save.md).
+
 ### Published-date clamping
 
 Many feeds emit timestamps that are wrong: future-dated items, epoch zero,
