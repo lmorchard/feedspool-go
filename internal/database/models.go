@@ -41,6 +41,7 @@ type Feed struct {
 	LastFetchTime       time.Time    `db:"last_fetch_time"`
 	LastSuccessfulFetch time.Time    `db:"last_successful_fetch"`
 	ErrorCount          int          `db:"error_count"`
+	NonResponsiveAt     time.Time    `db:"non_responsive_at"`
 	UserAgent           string       `db:"user_agent"`
 	Type                string       `db:"type"`
 	ScrapeSelector      string       `db:"scrape_selector"`
@@ -51,11 +52,12 @@ type Feed struct {
 
 // FeedSummary contains the fields needed to list tracked feeds.
 type FeedSummary struct {
-	URL           string       `json:"url"`
-	Title         string       `json:"title"`
-	LastFetchTime sql.NullTime `json:"-"`
-	ItemCount     int          `json:"item_count"`
-	ErrorCount    int          `json:"error_count"`
+	URL             string       `json:"url"`
+	Title           string       `json:"title"`
+	LastFetchTime   sql.NullTime `json:"-"`
+	ItemCount       int          `json:"item_count"`
+	ErrorCount      int          `json:"error_count"`
+	NonResponsiveAt sql.NullTime `json:"-"`
 }
 
 // SpoolStatus summarizes the current database contents and fetch health.

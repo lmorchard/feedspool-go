@@ -595,3 +595,195 @@ func TestFetchFeedUserAgentOverride(t *testing.T) {
 		t.Errorf("Expected no error, got %v", result.Error)
 	}
 }
+
+// nonResponsiveTestError is the failure text the flag tests feed to
+// updateFeedError, and nonResponsiveFeedTitle the title they seed; goconst
+// requires one literal per repeated string.
+const (
+	nonResponsiveTestError = "context deadline exceeded"
+	nonResponsiveFeedTitle = "Flagged Feed"
+)
+
+func TestUpdateFeedErrorFlagsNonResponsiveFeed(t *testing.T) {
+	db := setupTestDatabase(t)
+	fetcher := NewFetcher(db, 30*time.Second, 100, false)
+
+	stale := &database.Feed{
+		URL:                 "https://stale.example/feed",
+		Title:               "Stale Feed",
+		LastSuccessfulFetch: time.Now().UTC().Add(-60 * 24 * time.Hour),
+	}
+	if err := db.UpsertFeed(stale); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nine strikes behind a stale success are still inside the burst
+	// tolerance; the verdict needs the tenth.
+	for range nonResponsiveStrikeThreshold - 1 {
+		fetcher.updateFeedError(stale, nonResponsiveTestError)
+	}
+	stored, err := db.GetFeed(stale.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ErrorCount != nonResponsiveStrikeThreshold-1 {
+		t.Errorf("ErrorCount = %d, want %d", stored.ErrorCount, nonResponsiveStrikeThreshold-1)
+	}
+	if !stored.NonResponsiveAt.IsZero() {
+		t.Errorf("NonResponsiveAt = %v, want zero below the strike threshold", stored.NonResponsiveAt)
+	}
+
+	fetcher.updateFeedError(stale, nonResponsiveTestError)
+	stored, err = db.GetFeed(stale.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ErrorCount != nonResponsiveStrikeThreshold {
+		t.Errorf("ErrorCount = %d, want %d", stored.ErrorCount, nonResponsiveStrikeThreshold)
+	}
+	if stored.NonResponsiveAt.IsZero() {
+		t.Error("NonResponsiveAt is zero, want the feed flagged at the strike threshold")
+	}
+}
+
+func TestUpdateFeedErrorLeavesFreshFeedUnflagged(t *testing.T) {
+	db := setupTestDatabase(t)
+	fetcher := NewFetcher(db, 30*time.Second, 100, false)
+
+	fresh := &database.Feed{
+		URL:                 "https://fresh.example/feed",
+		Title:               "Fresh Feed",
+		LastSuccessfulFetch: time.Now().UTC().Add(-24 * time.Hour),
+	}
+	if err := db.UpsertFeed(fresh); err != nil {
+		t.Fatal(err)
+	}
+
+	for range nonResponsiveStrikeThreshold + 5 {
+		fetcher.updateFeedError(fresh, "connection refused")
+	}
+
+	stored, err := db.GetFeed(fresh.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ErrorCount != nonResponsiveStrikeThreshold+5 {
+		t.Errorf("ErrorCount = %d, want %d", stored.ErrorCount, nonResponsiveStrikeThreshold+5)
+	}
+	if !stored.NonResponsiveAt.IsZero() {
+		t.Errorf("NonResponsiveAt = %v, want zero while the last success is recent", stored.NonResponsiveAt)
+	}
+}
+
+func TestUpdateFeedErrorFlagsFeedThatNeverSucceeded(t *testing.T) {
+	db := setupTestDatabase(t)
+	fetcher := NewFetcher(db, 30*time.Second, 100, false)
+
+	never := &database.Feed{
+		URL:   "https://never.example/feed",
+		Title: "Never Succeeded",
+	}
+	if err := db.UpsertFeed(never); err != nil {
+		t.Fatal(err)
+	}
+
+	for range nonResponsiveStrikeThreshold {
+		fetcher.updateFeedError(never, "no route to host")
+	}
+
+	stored, err := db.GetFeed(never.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.NonResponsiveAt.IsZero() {
+		t.Error("NonResponsiveAt is zero, want a feed with no recorded success flagged at the threshold")
+	}
+}
+
+func TestFetchFeed304ClearsNonResponsiveFlag(t *testing.T) {
+	db := setupTestDatabase(t)
+	const etag = "flagged-etag"
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Content-Type", "application/rss+xml")
+		w.Write([]byte(testFeedXML))
+	}))
+	defer server.Close()
+
+	flagged := &database.Feed{
+		URL:                 server.URL,
+		Title:               nonResponsiveFeedTitle,
+		ETag:                etag,
+		ErrorCount:          nonResponsiveStrikeThreshold,
+		LastError:           nonResponsiveTestError,
+		NonResponsiveAt:     time.Now().UTC().Add(-2 * time.Hour),
+		LastSuccessfulFetch: time.Now().UTC().Add(-60 * 24 * time.Hour),
+	}
+	if err := db.UpsertFeed(flagged); err != nil {
+		t.Fatal(err)
+	}
+
+	fetcher := NewFetcher(db, 30*time.Second, 100, false)
+	result := fetcher.FetchFeed(server.URL)
+	if result.Error != nil {
+		t.Fatalf("FetchFeed() error = %v", result.Error)
+	}
+	if !result.Cached {
+		t.Error("FetchFeed() should be cached when 304 returned")
+	}
+
+	stored, err := db.GetFeed(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ErrorCount != 0 {
+		t.Errorf("ErrorCount = %d, want 0 after a 304", stored.ErrorCount)
+	}
+	if !stored.NonResponsiveAt.IsZero() {
+		t.Errorf("NonResponsiveAt = %v, want cleared after a 304", stored.NonResponsiveAt)
+	}
+}
+
+func TestFetchFeed200ClearsNonResponsiveFlag(t *testing.T) {
+	db := setupTestDatabase(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/rss+xml")
+		w.Write([]byte(testFeedXML))
+	}))
+	defer server.Close()
+
+	flagged := &database.Feed{
+		URL:                 server.URL,
+		Title:               nonResponsiveFeedTitle,
+		ErrorCount:          nonResponsiveStrikeThreshold,
+		LastError:           nonResponsiveTestError,
+		NonResponsiveAt:     time.Now().UTC().Add(-2 * time.Hour),
+		LastSuccessfulFetch: time.Now().UTC().Add(-60 * 24 * time.Hour),
+	}
+	if err := db.UpsertFeed(flagged); err != nil {
+		t.Fatal(err)
+	}
+
+	fetcher := NewFetcher(db, 30*time.Second, 100, false)
+	result := fetcher.FetchFeed(server.URL)
+	if result.Error != nil {
+		t.Fatalf("FetchFeed() error = %v", result.Error)
+	}
+
+	stored, err := db.GetFeed(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ErrorCount != 0 {
+		t.Errorf("ErrorCount = %d, want 0 after a 200", stored.ErrorCount)
+	}
+	if !stored.NonResponsiveAt.IsZero() {
+		t.Errorf("NonResponsiveAt = %v, want cleared after a 200", stored.NonResponsiveAt)
+	}
+}

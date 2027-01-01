@@ -340,7 +340,7 @@ func (db *DB) ListFeeds(page *FeedPage) ([]*Feed, string, error) {
 
 	query := `SELECT url, title, description, last_updated, etag, last_modified,
 		last_fetch_time, last_successful_fetch, error_count, user_agent, type,
-		scrape_selector, last_error, latest_item_date, feed_json
+		scrape_selector, last_error, latest_item_date, feed_json, non_responsive_at
 		FROM feeds`
 	var conditions []string
 	var args []interface{}
@@ -391,6 +391,7 @@ func scanFeedRow(rows *sql.Rows) (*Feed, error) {
 		scanNullableTime(&feed.LastFetchTime), scanNullableTime(&feed.LastSuccessfulFetch),
 		&feed.ErrorCount, &feed.UserAgent, &feed.Type, &feed.ScrapeSelector,
 		&feed.LastError, &feed.LatestItemDate, &feed.FeedJSON,
+		scanNullableTime(&feed.NonResponsiveAt),
 	); err != nil {
 		return nil, fmt.Errorf("failed to scan feed: %w", err)
 	}
