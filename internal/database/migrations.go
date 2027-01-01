@@ -24,7 +24,8 @@ const (
 	migrationVersion13  = 13 // Add topic clustering tables
 	migrationVersion14  = 14 // Add topic threads and per-topic lineage
 	migrationVersion15  = 15 // Normalize feed and metadata timestamps
-	maxMigrationVersion = migrationVersion15
+	migrationVersion16  = 16 // Record the non-responsive verdict on feeds
+	maxMigrationVersion = migrationVersion16
 )
 
 // migrationDescriptions names what each migration does, for the announcement a
@@ -49,6 +50,7 @@ func migrationDescriptions() map[int]string {
 		migrationVersion13: "add topic clustering tables",
 		migrationVersion14: "add topic thread lineage tables and assign threads to existing topics",
 		migrationVersion15: "normalize feed and link metadata timestamps",
+		migrationVersion16: "record when a feed was flagged non-responsive",
 	}
 }
 
@@ -191,6 +193,7 @@ func getMigrations() map[int]string {
 		// RunMigrations treats a version missing from this map as an error, and
 		// the empty string is what its applySpecificMigration case consumes.
 		migrationVersion15: "",
+		migrationVersion16: `ALTER TABLE feeds ADD COLUMN non_responsive_at DATETIME;`,
 	}
 }
 
@@ -320,6 +323,8 @@ func (db *DB) applySpecificMigration(version int) error {
 		return db.applyMigration14()
 	case migrationVersion15:
 		return db.applyMigration15()
+	case migrationVersion16:
+		return db.applyMigration16()
 	default:
 		// For any new migrations, just apply them directly
 		migrations := getMigrations()
@@ -474,6 +479,32 @@ func (db *DB) applyMigration5() error {
 	_, err = db.conn.Exec("INSERT INTO schema_migrations (version) VALUES (?)", migrationVersion5)
 	if err != nil {
 		return fmt.Errorf("failed to record migration %d: %w", migrationVersion5, err)
+	}
+	return nil
+}
+
+// applyMigration16 adds the non_responsive_at column to feeds table. SQLite
+// has no ALTER TABLE ADD COLUMN IF NOT EXISTS, so the existence check follows
+// the pattern applyMigration5 uses: a fresh database whose schema.sql already
+// carries the column records the migration without re-running the ALTER.
+func (db *DB) applyMigration16() error {
+	var colCount int
+	err := db.conn.QueryRow(`
+		SELECT COUNT(*) FROM pragma_table_info('feeds')
+		WHERE name = 'non_responsive_at'
+	`).Scan(&colCount)
+	if err != nil {
+		return fmt.Errorf("failed to check column existence: %w", err)
+	}
+
+	if colCount == 0 {
+		migrations := getMigrations()
+		return db.ApplyMigration(migrationVersion16, migrations[migrationVersion16])
+	}
+
+	_, err = db.conn.Exec("INSERT INTO schema_migrations (version) VALUES (?)", migrationVersion16)
+	if err != nil {
+		return fmt.Errorf("failed to record migration %d: %w", migrationVersion16, err)
 	}
 	return nil
 }

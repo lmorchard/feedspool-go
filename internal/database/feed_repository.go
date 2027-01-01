@@ -22,8 +22,8 @@ func (db *DB) UpsertFeed(feed *Feed) error {
 	query := `
 		INSERT INTO feeds (url, title, description, last_updated, etag, last_modified,
 			last_fetch_time, last_successful_fetch, error_count, user_agent, type, scrape_selector,
-			last_error, latest_item_date, feed_json)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			last_error, latest_item_date, feed_json, non_responsive_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(url) DO UPDATE SET
 			title = excluded.title,
 			description = excluded.description,
@@ -38,14 +38,16 @@ func (db *DB) UpsertFeed(feed *Feed) error {
 			scrape_selector = excluded.scrape_selector,
 			last_error = excluded.last_error,
 			latest_item_date = COALESCE(excluded.latest_item_date, feeds.latest_item_date),
-			feed_json = excluded.feed_json
+			feed_json = excluded.feed_json,
+			non_responsive_at = excluded.non_responsive_at
 	`
 
 	_, err := db.conn.Exec(query,
 		feed.URL, feed.Title, feed.Description, databaseTime(feed.LastUpdated), feed.ETag,
 		feed.LastModified, databaseTime(feed.LastFetchTime), databaseTime(feed.LastSuccessfulFetch),
 		feed.ErrorCount, feed.UserAgent, feedType, scrapeSelector,
-		feed.LastError, databaseNullTime(feed.LatestItemDate), feed.FeedJSON)
+		feed.LastError, databaseNullTime(feed.LatestItemDate), feed.FeedJSON,
+		databaseTime(feed.NonResponsiveAt))
 	if err != nil {
 		return fmt.Errorf("failed to upsert feed: %w", err)
 	}
@@ -126,7 +128,7 @@ func (db *DB) GetFeed(url string) (*Feed, error) {
 	query := `
 		SELECT url, title, description, last_updated, etag, last_modified,
 			last_fetch_time, last_successful_fetch, error_count, user_agent, type, scrape_selector,
-			last_error, latest_item_date, feed_json
+			last_error, latest_item_date, feed_json, non_responsive_at
 		FROM feeds WHERE url = ?
 	`
 
@@ -136,6 +138,7 @@ func (db *DB) GetFeed(url string) (*Feed, error) {
 		&feed.LastModified, scanNullableTime(&feed.LastFetchTime), scanNullableTime(&feed.LastSuccessfulFetch),
 		&feed.ErrorCount, &feed.UserAgent, &feed.Type, &feed.ScrapeSelector,
 		&feed.LastError, &feed.LatestItemDate, &feed.FeedJSON,
+		scanNullableTime(&feed.NonResponsiveAt),
 	)
 
 	if err == sql.ErrNoRows {
@@ -153,7 +156,7 @@ func (db *DB) GetAllFeeds() ([]*Feed, error) {
 	query := `
 		SELECT url, title, description, last_updated, etag, last_modified,
 			last_fetch_time, last_successful_fetch, error_count, user_agent, type, scrape_selector,
-			last_error, latest_item_date, feed_json
+			last_error, latest_item_date, feed_json, non_responsive_at
 		FROM feeds ORDER BY url
 	`
 
@@ -171,6 +174,7 @@ func (db *DB) GetAllFeeds() ([]*Feed, error) {
 			&feed.LastModified, scanNullableTime(&feed.LastFetchTime), scanNullableTime(&feed.LastSuccessfulFetch),
 			&feed.ErrorCount, &feed.UserAgent, &feed.Type, &feed.ScrapeSelector,
 			&feed.LastError, &feed.LatestItemDate, &feed.FeedJSON,
+			scanNullableTime(&feed.NonResponsiveAt),
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan feed: %w", err)
@@ -188,7 +192,8 @@ func (db *DB) GetAllFeeds() ([]*Feed, error) {
 // GetFeedSummaries retrieves tracked feeds with item and fetch statistics.
 func (db *DB) GetFeedSummaries() ([]FeedSummary, error) {
 	query := `
-		SELECT f.url, f.title, f.last_fetch_time, COUNT(i.id), f.error_count
+		SELECT f.url, f.title, f.last_fetch_time, COUNT(i.id), f.error_count,
+			f.non_responsive_at
 		FROM feeds f
 		LEFT JOIN items i ON i.feed_url = f.url
 		GROUP BY f.url
@@ -209,6 +214,7 @@ func (db *DB) GetFeedSummaries() ([]FeedSummary, error) {
 			&summary.LastFetchTime,
 			&summary.ItemCount,
 			&summary.ErrorCount,
+			&summary.NonResponsiveAt,
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan feed summary: %w", err)
 		}
@@ -267,7 +273,7 @@ func (db *DB) FindFeedsByURLSubstring(query string) ([]*Feed, error) {
 	statement := `
 		SELECT url, title, description, last_updated, etag, last_modified,
 			last_fetch_time, last_successful_fetch, error_count, user_agent,
-			last_error, latest_item_date, feed_json
+			last_error, latest_item_date, feed_json, non_responsive_at
 		FROM feeds
 		WHERE instr(lower(url), lower(?)) > 0
 		ORDER BY url
@@ -295,6 +301,7 @@ func (db *DB) FindFeedsByURLSubstring(query string) ([]*Feed, error) {
 			&feed.LastError,
 			&feed.LatestItemDate,
 			&feed.FeedJSON,
+			scanNullableTime(&feed.NonResponsiveAt),
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan matching feed: %w", err)
 		}
@@ -353,7 +360,8 @@ func (db *DB) GetFeedsWithItemsByTimeRange(start, end time.Time, feedURLs []stri
 	feedsQuery := `
 		SELECT f.url, f.title, f.description, f.last_updated, f.etag, f.last_modified,
 			f.last_fetch_time, f.last_successful_fetch, f.error_count, f.user_agent,
-			f.type, f.scrape_selector, f.last_error, f.latest_item_date, f.feed_json
+			f.type, f.scrape_selector, f.last_error, f.latest_item_date, f.feed_json,
+			f.non_responsive_at
 		FROM feeds f
 		WHERE julianday(COALESCE(f.latest_item_date, f.last_updated)) >= julianday(?)
 			AND julianday(COALESCE(f.latest_item_date, f.last_updated)) <= julianday(?)
@@ -400,6 +408,7 @@ func (db *DB) GetFeedsWithItemsByTimeRange(start, end time.Time, feedURLs []stri
 			&feed.LastModified, scanNullableTime(&feed.LastFetchTime), scanNullableTime(&feed.LastSuccessfulFetch),
 			&feed.ErrorCount, &feed.UserAgent, &feed.Type, &feed.ScrapeSelector,
 			&feed.LastError, &feed.LatestItemDate, &feed.FeedJSON,
+			scanNullableTime(&feed.NonResponsiveAt),
 		)
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to scan feed: %w", err)
@@ -489,7 +498,7 @@ func (db *DB) getFeedsFiltered(feedURLs []string) ([]Feed, error) {
 	query := `
 		SELECT url, title, description, last_updated, etag, last_modified,
 			last_fetch_time, last_successful_fetch, error_count, user_agent, type, scrape_selector,
-			last_error, latest_item_date, feed_json
+			last_error, latest_item_date, feed_json, non_responsive_at
 		FROM feeds
 	`
 	args := []interface{}{}
@@ -527,6 +536,7 @@ func (db *DB) getFeedsFiltered(feedURLs []string) ([]Feed, error) {
 			&feed.LastModified, scanNullableTime(&feed.LastFetchTime), scanNullableTime(&feed.LastSuccessfulFetch),
 			&feed.ErrorCount, &feed.UserAgent, &feed.Type, &feed.ScrapeSelector,
 			&feed.LastError, &feed.LatestItemDate, &feed.FeedJSON,
+			scanNullableTime(&feed.NonResponsiveAt),
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan feed: %w", err)

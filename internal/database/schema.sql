@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS feeds (
     last_fetch_time DATETIME,
     last_successful_fetch DATETIME,
     error_count INTEGER NOT NULL DEFAULT 0,
+    non_responsive_at DATETIME,
     user_agent TEXT NOT NULL DEFAULT '',
     type TEXT NOT NULL DEFAULT 'rss',
     scrape_selector TEXT NOT NULL DEFAULT '',

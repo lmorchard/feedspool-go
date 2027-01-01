@@ -210,6 +210,7 @@ func (f *Fetcher) processScrapedFeed(
 	feed.LastSuccessfulFetch = time.Now()
 	feed.ErrorCount = 0
 	feed.LastError = ""
+	feed.NonResponsiveAt = time.Time{}
 
 	if err := f.db.UpsertFeed(feed); err != nil {
 		result.Error = fmt.Errorf("failed to save feed: %w", err)
@@ -461,6 +462,7 @@ func (f *Fetcher) handleCachedFeed(result *FetchResult, existingFeed *database.F
 		existingFeed.LastSuccessfulFetch = now
 		existingFeed.ErrorCount = 0
 		existingFeed.LastError = ""
+		existingFeed.NonResponsiveAt = time.Time{}
 		if upsertErr := f.db.UpsertFeed(existingFeed); upsertErr != nil {
 			logrus.WithError(upsertErr).Warn("Failed to update feed in database")
 		}
@@ -470,11 +472,35 @@ func (f *Fetcher) handleCachedFeed(result *FetchResult, existingFeed *database.F
 	return result
 }
 
+// nonResponsiveStrikeThreshold is the consecutive-failure count at which a
+// feed becomes eligible for the non-responsive verdict, and
+// nonResponsiveSuccessFloor is how old the last successful fetch must be for
+// the verdict to stick. Both conditions must hold: a burst of failures behind
+// a recent success is an unlucky hour, not a gone feed.
+const (
+	nonResponsiveStrikeThreshold = 10
+	nonResponsiveSuccessFloor    = 30 * 24 * time.Hour
+)
+
+// flagNonResponsive records when the verdict was reached, keeping the
+// earliest flag time so a later network hiccup does not reset it.
+func flagNonResponsive(feed *database.Feed) {
+	if feed.ErrorCount < nonResponsiveStrikeThreshold {
+		return
+	}
+	lastSuccess := feed.LastSuccessfulFetch
+	stale := lastSuccess.IsZero() || time.Since(lastSuccess) > nonResponsiveSuccessFloor
+	if stale && feed.NonResponsiveAt.IsZero() {
+		feed.NonResponsiveAt = time.Now().UTC()
+	}
+}
+
 func (f *Fetcher) updateFeedError(feed *database.Feed, errorMsg string) {
 	if feed != nil {
 		feed.ErrorCount++
 		feed.LastError = errorMsg
 		feed.LastFetchTime = time.Now().UTC()
+		flagNonResponsive(feed)
 		if err := f.db.UpsertFeed(feed); err != nil {
 			logrus.WithError(err).Warn("Failed to update feed error in database")
 		}

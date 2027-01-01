@@ -316,7 +316,7 @@ func TestRunMigrationsOnExistingDatabase(t *testing.T) {
 		t.Errorf("After migration, should have latest_item_date column, but found %d", colCount)
 	}
 
-	for _, column := range []string{"type", "scrape_selector"} {
+	for _, column := range []string{"type", "scrape_selector", "non_responsive_at"} {
 		err = db.conn.QueryRow(`
 			SELECT COUNT(*) FROM pragma_table_info('feeds') WHERE name = ?
 		`, column).Scan(&colCount)
@@ -326,6 +326,14 @@ func TestRunMigrationsOnExistingDatabase(t *testing.T) {
 		if colCount != 1 {
 			t.Errorf("After migration, should have %s column, but found %d", column, colCount)
 		}
+	}
+
+	// The added column must accept writes, so the verdict has somewhere to
+	// land on an upgraded database.
+	if _, err := db.conn.Exec(`
+		UPDATE feeds SET non_responsive_at = '2026-12-01 00:00:00' WHERE url = 'https://legacy.example/feed'
+	`); err != nil {
+		t.Errorf("Should be able to write non_responsive_at after migration: %v", err)
 	}
 
 	var normalized int
